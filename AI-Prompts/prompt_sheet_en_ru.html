@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>English – Russian Prompt Sheet</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101318;
+      --panel: #191e26;
+      --text: #e8edf5;
+      --muted: #929eae;
+      --line: #2b3441;
+      --hover: #242d39;
+      --accent: #8ab4ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 36px 18px;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    main {
+      width: min(760px, 100%);
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 7px;
+      font-size: clamp(23px, 4vw, 30px);
+      letter-spacing: -0.035em;
+    }
+
+    .hint {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .search-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0 0 12px;
+    }
+
+    .search-wrap {
+      position: relative;
+      flex: 1;
+    }
+
+    .search-icon {
+      position: absolute;
+      top: 50%;
+      left: 13px;
+      width: 18px;
+      height: 18px;
+      color: var(--muted);
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
+
+    #searchInput {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px 10px 40px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      outline: none;
+      background: var(--panel);
+      color: var(--text);
+      font: inherit;
+      transition: border-color 120ms ease, box-shadow 120ms ease;
+    }
+
+    #searchInput::placeholder { color: #778395; }
+
+    #searchInput:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(138, 180, 255, 0.13);
+    }
+
+    .result-count {
+      flex: 0 0 auto;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .sheet {
+      overflow: hidden;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28);
+    }
+
+    .empty-state {
+      padding: 22px 15px;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    [hidden] { display: none !important; }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+
+    .row > div {
+      min-width: 0;
+      padding: 11px 15px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .row > div + div { border-left: 1px solid var(--line); }
+
+    .header {
+      background: #202631;
+      color: #aab6c6;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+
+    .header > div { padding-top: 12px; padding-bottom: 12px; }
+
+    .entry:last-child > div { border-bottom: 0; }
+
+    .term {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 24px;
+      border-radius: 7px;
+      transition: background 120ms ease;
+    }
+
+    .entry > div:hover { background: var(--hover); }
+
+    .term-text {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .actions {
+      display: flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .action-btn {
+      display: inline-grid;
+      flex: 0 0 36px;
+      width: 36px;
+      height: 36px;
+      place-items: center;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #9aa8ba;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+    }
+
+    .term:hover .action-btn,
+    .term:focus-within .action-btn { opacity: 1; }
+
+    .action-btn:hover, .action-btn:focus-visible {
+      background: #34445c;
+      color: #c1d7ff;
+      outline: none;
+    }
+
+    .action-btn svg { width: 23px; height: 23px; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translate(-50%, 10px);
+      padding: 8px 13px;
+      border-radius: 8px;
+      background: #e8edf5;
+      color: #171c24;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    @media (hover: none) {
+      .action-btn { opacity: 1; }
+    }
+
+    @media (max-width: 480px) {
+      body { padding: 24px 12px; }
+      .row > div { padding: 10px 11px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Prompt Sheet</h1>
+    <p class="hint">English – Russian · Hover over a word to copy it or open it in Google Translate.</p>
+
+    <div class="search-bar">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle>
+          <path d="m20 20-4-4"></path>
+        </svg>
+        <input id="searchInput" type="search" placeholder="Search English or Russian..." autocomplete="off" spellcheck="false" aria-label="Search English or Russian words">
+      </div>
+      <span class="result-count" id="resultCount" aria-live="polite">28 words</span>
+    </div>
+
+    <section class="sheet" aria-label="English and Russian vocabulary">
+      <div class="row header" aria-hidden="true">
+        <div>EN</div>
+        <div>RU</div>
+      </div>
+      <div id="entries"></div>
+      <div class="empty-state" id="emptyState" hidden>No matching words found.</div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">Copied</div>
+
+  <script>
+    const words = [
+      ["provide", "предоставлять"],
+      ["implement", "осуществлять"],
+      ["consider", "рассматривать"],
+      ["keep in mind", "иметь в виду"],
+      ["suggest", "предлагать"],
+      ["propose", "предложить"],
+      ["dependent", "зависимый"],
+      ["supposed to", "должен"],
+      ["record it", "зафиксируй"],
+      ["with minimal effort", "с минимальными усилиями"],
+      ["appropriate", "соответствующий"],
+      ["for the future", "на будущее"],
+      ["conform", "соответствовать"],
+      ["adapt", "приспосабливать"],
+      ["make sure", "удостовериться"],
+      ["redundant", "лишний"],
+      ["looks odd", "выглядит странно"],
+      ["gap", "пробел"],
+      ["report", "отчет"],
+      ["mention", "упомянуть"],
+      ["resolve", "решать"],
+      ["reproduce", "воспроизводить"],
+      ["delegate", "поручать"],
+      ["complete", "полноценный"],
+      ["verify", "подтверждать"],
+      ["trade off", "компромисс"],
+      ["regardless", "вне зависимости"],
+      ["simplify", "упрощать"],
+      ["briefly", "кратко"],
+      ["variety", "разнообразие"],
+      ["clarify", "уточнять"],
+      ["elaborate", "развивать"],
+      ["involve", "вовлекать"],
+      ["outline", "набросок"],
+      ["highlight", "выделять"],
+      ["emphasize", "подчеркивать"],
+      ["illustrate", "иллюстрировать"],
+      ["demonstrate", "демонстрировать"],
+      ["summarize", "резюмировать"]
+    ];
+
+    const copyIcon = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="8" y="8" width="12" height="13" rx="2"></rect>
+        <path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"></path>
+      </svg>`;
+
+    // A compact Google Translate-inspired mark with two language cards.
+    const translateIcon = `
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-5 3V5Z" fill="#4285f4" />
+        <text x="5.2" y="13.1" fill="#fff" font-size="8.5" font-family="Arial,sans-serif" font-weight="700">G</text>
+        <path d="M11 7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-2l-4 2v-2h-2a2 2 0 0 1-2-2V7Z" fill="#34a853" stroke="#191e26" stroke-width="1" />
+        <text x="12.4" y="15.1" fill="#fff" font-size="8" font-family="Arial,sans-serif" font-weight="700">文</text>
+      </svg>`;
+
+    words.sort(([a], [b]) => a.localeCompare(b, "en", { sensitivity: "base" }));
+
+    const entries = document.getElementById("entries");
+    const toast = document.getElementById("toast");
+    const searchInput = document.getElementById("searchInput");
+    const resultCount = document.getElementById("resultCount");
+    const emptyState = document.getElementById("emptyState");
+    let toastTimer;
+
+    function makeTerm(text, sourceLanguage, targetLanguage) {
+      const cell = document.createElement("div");
+      const term = document.createElement("div");
+      term.className = "term";
+
+      const label = document.createElement("span");
+      label.className = "term-text";
+      label.textContent = text;
+
+      const actions = document.createElement("div");
+      actions.className = "actions";
+
+      const copyButton = document.createElement("button");
+      copyButton.className = "action-btn copy";
+      copyButton.type = "button";
+      copyButton.setAttribute("aria-label", `Copy ${text}`);
+      copyButton.title = "Copy";
+      copyButton.innerHTML = copyIcon;
+      copyButton.addEventListener("click", () => copyText(text));
+
+      const translateButton = document.createElement("button");
+      translateButton.className = "action-btn translate";
+      translateButton.type = "button";
+      translateButton.setAttribute("aria-label", `Translate ${text} with Google Translate`);
+      translateButton.title = "Open in Google Translate";
+      translateButton.innerHTML = translateIcon;
+      translateButton.addEventListener("click", () => openInGoogleTranslate(text, sourceLanguage, targetLanguage));
+
+      actions.append(copyButton, translateButton);
+      term.append(label, actions);
+      cell.append(term);
+      return cell;
+    }
+
+    const entryRows = words.map(([english, russian]) => {
+      const row = document.createElement("div");
+      row.className = "row entry";
+      row.append(makeTerm(english, "en", "ru"), makeTerm(russian, "ru", "en"));
+      entries.append(row);
+      return { element: row, english, russian };
+    });
+
+    function matchesQuery(value, query) {
+      const wordsInTerm = value.toLocaleLowerCase().split(/[\s-]+/);
+      const queryWords = query.split(/[\s-]+/);
+
+      // Match query words at the beginning of term words, not in the middle.
+      // This keeps "adapt" for "ad" but excludes "trade off".
+      return wordsInTerm.some((_, startIndex) =>
+        queryWords.every((queryWord, offset) =>
+          wordsInTerm[startIndex + offset]?.startsWith(queryWord)
+        )
+      );
+    }
+
+    function filterWords() {
+      const query = searchInput.value.trim().toLocaleLowerCase();
+      let visibleCount = 0;
+
+      entryRows.forEach(({ element, english, russian }) => {
+        const matches = !query ||
+          matchesQuery(english, query) ||
+          matchesQuery(russian, query);
+        element.hidden = !matches;
+        if (matches) visibleCount++;
+      });
+
+      resultCount.textContent = query
+        ? `${visibleCount} of ${words.length} words`
+        : `${words.length} words`;
+      emptyState.hidden = visibleCount !== 0;
+    }
+
+    searchInput.addEventListener("input", filterWords);
+
+    function openInGoogleTranslate(value, sourceLanguage, targetLanguage) {
+      const url = new URL("https://translate.google.com/");
+      url.searchParams.set("sl", sourceLanguage);
+      url.searchParams.set("tl", targetLanguage);
+      url.searchParams.set("text", value);
+      url.searchParams.set("op", "translate");
+      window.open(url.toString(), "_blank", "noopener,noreferrer");
+    }
+
+    async function copyText(value) {
+      let copied = false;
+
+      // Prefer the modern Clipboard API when the page is in a secure context.
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(value);
+          copied = true;
+        } catch (error) {
+          // Continue to the legacy fallback if the Clipboard API is blocked.
+        }
+      }
+
+      // Fallback for local files and browsers that block Clipboard API access.
+      if (!copied) {
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.top = "0";
+        area.style.left = "-9999px";
+        document.body.append(area);
+        area.select();
+        try {
+          copied = document.execCommand("copy");
+        } catch (error) {
+          copied = false;
+        }
+        area.remove();
+      }
+
+      toast.textContent = copied
+        ? `Copied: ${value}`
+        : "Copy failed — please select the text manually.";
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), copied ? 1400 : 2200);
+    }
+  </script>
+</body>
+</html>
