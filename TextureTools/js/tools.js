@@ -45,7 +45,9 @@ function syncCropInputs() {
 }
 
 // Runs a transform on the image. Large images get a "Working…" note first, since it blocks briefly.
-async function applyTransform(fn, msg) {
+// follow(img, out) says where the step moves image points ({ pt, perm }, see ripMapArea), so the
+// Ripper's areas move with the image; without it they are cleared.
+async function applyTransform(fn, msg, follow) {
   const img = state.base;
   if (!img) return;
   try {
@@ -53,6 +55,8 @@ async function applyTransform(fn, msg) {
     const out = fn(img);
     if (!out || out === img) return;
     state.base = out;
+    const f = follow && state.rip.length ? follow(img, out) : null;
+    state.rip = f ? ripFollow(state.rip, f.pt, f.perm, out.w, out.h) : [];
     if (out.w !== img.w || out.h !== img.h) view.fit = true;
     commit(); schedule();
     if (msg) toast(msg(out));
@@ -62,6 +66,7 @@ async function applyTransform(fn, msg) {
   }
 }
 const sizeMsg = (verb) => (o) => `${verb} to ${o.w} × ${o.h}.`;
+const shiftBy = (dx, dy) => () => ({ pt: (x, y) => [x + dx, y + dy] });
 
 /* ---------- resize */
 tl.rsW.addEventListener('input', () => {
@@ -87,7 +92,8 @@ tl.rsApply.addEventListener('click', () => {
   if (!img) return;
   if (!sideOk(w) || !sideOk(h)) { toast(`Width and height must be 1 to ${MAX_SIDE} px.`); return; }
   if (w === img.w && h === img.h) { toast(`The image is already ${w} × ${h}.`); return; }
-  applyTransform((i) => resize(i, w, h, tl.rsFilter.value, state.p.wrap), sizeMsg('Resized'));
+  applyTransform((i) => resize(i, w, h, tl.rsFilter.value, state.p.wrap), sizeMsg('Resized'),
+    (i, o) => ({ pt: (x, y) => [(x * o.w) / i.w, (y * o.h) / i.h] }));
 });
 
 /* ---------- crop */
@@ -118,7 +124,7 @@ function applyCrop() {
   if (crop.x === 0 && crop.y === 0 && crop.w === img.w && crop.h === img.h) { toast('The crop box covers the whole image. Drag on the image to choose an area.'); startCrop(); return; }
   const { x, y, w, h } = crop;
   crop.on = false;
-  applyTransform((i) => cropImg(i, x, y, w, h), sizeMsg('Cropped'));
+  applyTransform((i) => cropImg(i, x, y, w, h), sizeMsg('Cropped'), shiftBy(-x, -y));
 }
 tl.crEdit.addEventListener('click', () => (crop.on ? cancelCrop() : startCrop()));
 tl.crApply.addEventListener('click', applyCrop);
@@ -159,19 +165,23 @@ tl.trApply.addEventListener('click', () => {
   const r = { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
   if (r.x === 0 && r.y === 0 && r.w === img.w && r.h === img.h) { toast('Nothing to trim.'); return; }
   if (!sideOk(r.w) || !sideOk(r.h)) { toast('That padding makes the image too large.'); return; }
-  applyTransform((i) => cropImg(i, r.x, r.y, r.w, r.h), sizeMsg('Trimmed'));
+  applyTransform((i) => cropImg(i, r.x, r.y, r.w, r.h), sizeMsg('Trimmed'), shiftBy(-r.x, -r.y));
 });
 
 /* ---------- rotate and flip */
+// [step, message, where image points go (w, h: the old size), how Ripper area corners relabel]
 const ROT = {
-  ccw: [(i) => rotate90(i, false), 'Rotated 90° counter-clockwise.'],
-  cw: [(i) => rotate90(i, true), 'Rotated 90° clockwise.'],
-  180: [rotate180, 'Rotated 180°.'],
-  fh: [flipH, 'Flipped horizontally.'],
-  fv: [flipV, 'Flipped vertically.'],
+  ccw: [(i) => rotate90(i, false), 'Rotated 90° counter-clockwise.', (x, y, w) => [y, w - x], RIP_TURNS[3]],
+  cw: [(i) => rotate90(i, true), 'Rotated 90° clockwise.', (x, y, w, h) => [h - y, x], RIP_TURNS[1]],
+  180: [rotate180, 'Rotated 180°.', (x, y, w, h) => [w - x, h - y], RIP_TURNS[2]],
+  fh: [flipH, 'Flipped horizontally.', (x, y, w) => [w - x, y], RIP_FLIP_H],
+  fv: [flipV, 'Flipped vertically.', (x, y, w, h) => [x, h - y], RIP_FLIP_V],
 };
 for (const b of $$('[data-rot]')) {
-  b.addEventListener('click', () => { const [fn, msg] = ROT[b.dataset.rot]; applyTransform(fn, () => msg); });
+  b.addEventListener('click', () => {
+    const [fn, msg, pt, perm] = ROT[b.dataset.rot];
+    applyTransform(fn, () => msg, (i) => ({ pt: (x, y) => pt(x, y, i.w, i.h), perm }));
+  });
 }
 // The dashed preview outline the viewer draws while an angle is set.
 function rotPreview() {
@@ -184,7 +194,16 @@ tl.roExpand.addEventListener('change', () => drawSoon());   // drawSoon lives in
 tl.roApply.addEventListener('click', () => {
   const deg = parseFloat(tl.roAngle.value) || 0;
   if (mod(deg, 360) === 0) { toast('Set an angle first.'); return; }
-  applyTransform((i) => rotateFree(i, deg, tl.roExpand.checked, tl.roSmooth.checked), (o) => `Rotated ${deg}° (${o.w} × ${o.h}).`);
+  // Areas turn about the image center like the pixels do. Their corners relabel by the nearest
+  // quarter turn, so a small straightening turn leaves the texture's orientation alone.
+  const follow = (i, o) => {
+    const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t);
+    return {
+      pt: (x, y) => { const X = x - i.w / 2, Y = y - i.h / 2; return [c * X - s * Y + o.w / 2, s * X + c * Y + o.h / 2]; },
+      perm: RIP_TURNS[mod(Math.round(deg / 90), 4)],
+    };
+  };
+  applyTransform((i) => rotateFree(i, deg, tl.roExpand.checked, tl.roSmooth.checked), (o) => `Rotated ${deg}° (${o.w} × ${o.h}).`, follow);
   tl.roAngle.value = 0;
   tl.roOut.textContent = '0°';
 });
@@ -209,5 +228,6 @@ tl.csApply.addEventListener('click', () => {
   if (!sideOk(w) || !sideOk(h)) { toast(`Width and height must be 1 to ${MAX_SIDE} px.`); return; }
   if (w === img.w && h === img.h) { toast(`The canvas is already ${w} × ${h}.`); return; }
   const [ax, ay] = csAnchor, fill = tl.csFill.value, color = tl.csColor.value;
-  applyTransform((i) => canvasSize(i, w, h, ax, ay, fill, color), sizeMsg('Canvas changed'));
+  applyTransform((i) => canvasSize(i, w, h, ax, ay, fill, color), sizeMsg('Canvas changed'),
+    (i, o) => shiftBy(Math.round(((o.w - i.w) * ax) / 2), Math.round(((o.h - i.h) * ay) / 2))());
 });

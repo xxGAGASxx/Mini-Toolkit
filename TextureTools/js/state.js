@@ -2,25 +2,26 @@
 // What is open and how it is set up, undo / redo, and remembered preferences.
 
 const EX_DEF = { fmt: 'png', alpha: 'keep', matte: '#ffffff', quality: 92, rle: true, name: '' };
-const VIEW_DEF = { tiled: false, reps: 3, grid: false };
-const TABS = ['transform', 'color', 'effects', 'tiling'];
+const VIEW_DEF = { tiled: false, reps: 3, grid: false, ripGrid: true };
+const TABS = ['transform', 'ripper', 'color', 'effects', 'tiling'];
 
 const state = {
   base: null,              // the image, with Transform steps applied
   name: 'texture',         // opened file's name, without extension
   p: clonePar(DEFAULTS),   // live Color / Effects / Tiling settings
+  rip: [],                 // Ripper areas on the image (see ripper.js)
   ex: { ...EX_DEF },       // export settings
   view: { ...VIEW_DEF },   // tiled preview
   tab: 'transform',
 };
 
 /* ---------- undo / redo
-   A snapshot is the image plus the settings as JSON. Images are never modified, so snapshots share
-   them; only Transform steps (and opening files) add a new image to the history. */
+   A snapshot is the image plus the settings and Ripper areas as JSON. Images are never modified, so
+   snapshots share them; only Transform steps (and opening files) add a new image to the history. */
 const hist = { past: [], future: [], cur: null };
 let onHistory = () => {};
-const snapshot = () => ({ base: state.base, name: state.name, p: JSON.stringify(state.p) });
-const sameSnap = (a, b) => !!a && !!b && a.base === b.base && a.name === b.name && a.p === b.p;
+const snapshot = () => ({ base: state.base, name: state.name, p: JSON.stringify(state.p), rip: JSON.stringify(state.rip) });
+const sameSnap = (a, b) => !!a && !!b && a.base === b.base && a.name === b.name && a.p === b.p && a.rip === b.rip;
 
 function commit() {
   const s = snapshot();
@@ -32,7 +33,7 @@ function commit() {
   onHistory();
 }
 function restore(s) {
-  state.base = s.base; state.name = s.name; state.p = JSON.parse(s.p);
+  state.base = s.base; state.name = s.name; state.p = JSON.parse(s.p); state.rip = JSON.parse(s.rip);
   onHistory();
 }
 function undo() {

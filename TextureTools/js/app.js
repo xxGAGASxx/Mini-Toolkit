@@ -26,6 +26,7 @@ function render() {
   else shown.out = shown.base = null;
   syncPanels();
   syncTools();
+  syncRipper();
   renderTop(out);
   renderExport(out);
   ui.empty.hidden = !!state.base;
@@ -92,6 +93,8 @@ function setImage(img, name) {
   state.base = img;
   state.name = stripExt(name) || 'texture';
   state.ex.name = '';
+  state.rip = [];   // areas belong to the image they were drawn on
+  ripLeave();
   crop.on = false;
   view.fit = true;
   commit();
@@ -170,16 +173,17 @@ addEventListener('keydown', (e) => {
   if (cmd && k === 'e') { e.preventDefault(); if (state.base) exportImage(); return; }
   if (k === 'enter' && crop.on && document.activeElement?.dataset?.crop) { e.preventDefault(); applyCrop(); return; }
   if (cmd || e.altKey || typing || e.defaultPrevented) return;
+  const onPage = document.activeElement === document.body || document.activeElement === cv;
+  if (ripOn() && ripKey(e, onPage)) return;
   if (k === 'escape' && crop.on) { cancelCrop(); return; }
   if (k === 'enter' && crop.on) { e.preventDefault(); applyCrop(); return; }
-  const onPage = document.activeElement === document.body || document.activeElement === cv;
   if (e.key === ' ' && onPage) { e.preventDefault(); if (!spaceDown) { spaceDown = true; cv.style.cursor = 'grab'; } return; }
   if (e.key === '\\') { if (!e.repeat) setBefore(true); return; }
   if (k === 'f') fitView();
   else if (k === '1') zoomAt(1, vW / 2, vH / 2);
   else if (e.key === '+' || e.key === '=') stepZoom(1);
   else if (e.key === '-' || e.key === '_') stepZoom(-1);
-  else if (k === 't') {
+  else if (k === 't' && state.tab !== 'ripper') {
     state.view.tiled = !state.view.tiled;
     if (state.view.tiled) crop.on = false;
     view.fit = true; savePrefs(); schedule();

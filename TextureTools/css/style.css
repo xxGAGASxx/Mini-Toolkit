@@ -104,11 +104,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- tabs */
 .ttabs {
-  flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px;
+  flex: none; display: flex; gap: 2px;
   margin: 12px 16px; padding: 3px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px;
 }
 .ttabs button {
-  border: 0; background: transparent; padding: 6px 2px; border-radius: 6px;
+  flex: 1 1 auto; border: 0; background: transparent; padding: 6px 5px; border-radius: 6px;
   cursor: pointer; color: var(--muted); font-weight: 600; font-size: 12.5px; white-space: nowrap;
 }
 .ttabs button:hover { color: var(--fg); }
@@ -205,6 +205,20 @@ input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
 }
 .anchor button:hover { border-color: var(--muted); }
 .anchor button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+
+/* ---------- Ripper */
+.rp-prev {
+  display: grid; place-items: center; min-height: 96px; padding: 8px;
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  background-color: var(--chk-a);
+  background-image: conic-gradient(var(--chk-b) 25%, transparent 0 50%, var(--chk-b) 0 75%, transparent 0);
+  background-size: 16px 16px;
+}
+.rp-prev canvas { display: block; max-width: 100%; }
+.rp-prev canvas.px { image-rendering: pixelated; }
+.rp-prev .hint { padding: 0 8px; text-align: center; background: var(--panel); border-radius: 4px; }
+.hint.warn { color: var(--warn); }
+#rp-list:empty { display: none; }
 
 /* ---------- overlays */
 .filedrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--scrim); pointer-events: none; }

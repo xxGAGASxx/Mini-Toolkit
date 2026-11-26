@@ -50,6 +50,7 @@ Tools marked **Needs internet** load a library from a CDN (cdn.jsdelivr.net / un
 
 ### Texture Tools
 - Transform: resize (Lanczos, bicubic, bilinear, nearest), crop with a box on the image, trim, rotate / flip, canvas size
+- Ripper (Texture Ripper): mark a surface in a photo by its 4 corners and get it as a flat texture with the perspective taken out; drag the rings on the edges to bend them for curved surfaces (columns, barrels, labels). Several numbered areas per photo, auto or custom output size, live preview. Extract one (undoable, like Crop) or export them all as a ZIP. Transform steps carry the areas along
 - Color: brightness / contrast, hue / saturation / colorize, shadows / highlights
 - Effects: blur / sharpen, pixelate / posterize, noise, gradient overlay, pattern overlay (built-in or your own tile), outline
 - Tiling: tiled preview, seam fix, even out lighting, wrap offset, filters that wrap around the edges

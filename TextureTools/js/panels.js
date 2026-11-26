@@ -18,6 +18,7 @@ function pathSet(root, path, v) {
 /* ---------- tabs */
 const tabBtns = $$('[role="tab"][data-tab]');
 function setTab(id) {
+  const was = state.tab;
   state.tab = TABS.includes(id) ? id : 'transform';
   for (const b of tabBtns) {
     const on = b.dataset.tab === state.tab;
@@ -26,8 +27,14 @@ function setTab(id) {
     $('#' + b.getAttribute('aria-controls')).hidden = !on;
   }
   $('.side-scroll').scrollTop = 0;
+  // The Ripper tab has the view to itself: no crop box, no tiled view.
+  if (state.tab === 'ripper' && crop.on) cancelCrop();
+  if ((was === 'ripper') !== (state.tab === 'ripper')) {
+    ripLeave();
+    if (state.view.tiled) view.fit = true;
+  }
   savePrefs();
-  drawSoon();   // the rotation preview only shows on the Transform tab
+  schedule();   // the rotation preview, crop box and Ripper areas each show on their own tab
 }
 for (const b of tabBtns) b.addEventListener('click', () => setTab(b.dataset.tab));
 $('.ttabs').addEventListener('keydown', (e) => {

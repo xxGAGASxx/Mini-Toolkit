@@ -1,5 +1,6 @@
 'use strict';
 // The image view: zoom and pan, the tiled preview, the crop box, the rotation preview and the pixel readout.
+// On the Ripper tab, drawing on top and the left mouse button go to ripper-ui.js.
 
 const vp = $('#vp'), cv = $('#view'), vx = cv.getContext('2d');
 const view = { z: 1, cx: 0, cy: 0, fit: true, before: false };   // zoom (screen px per image px), center in content px
@@ -13,11 +14,11 @@ function setShown(out, base) {
   shown.out = out; shown.base = base;
 }
 
-// The content on screen: one image, or n × n copies in the tiled view.
+// The content on screen: one image, or n × n copies in the tiled view (not while cropping or ripping).
 function layout() {
   const img = state.base;
   if (!img) return null;
-  const n = state.view.tiled && !crop.on ? state.view.reps : 1;
+  const n = state.view.tiled && !crop.on && !ripOn() ? state.view.reps : 1;
   return { w: img.w, h: img.h, n, W: img.w * n, H: img.h * n };
 }
 
@@ -93,7 +94,8 @@ function drawView() {
     if (state.view.grid) gridLines(ox, oy, W, H, L.w * z, L.h * z, 'rgba(255, 64, 160, .75)', dpr, [5, 4]);
   }
   if (z >= 12) gridLines(ox, oy, W, H, z, z, 'rgba(128, 128, 128, .3)', dpr, null);
-  if (crop.on && L.n === 1) drawCrop(ox, oy, z);
+  if (ripOn()) drawRip();
+  else if (crop.on && L.n === 1) drawCrop(ox, oy, z);
   else if (L.n === 1) { const r = rotPreview(); if (r) drawRotPreview(L, ox, oy, z, r); }
 }
 
@@ -242,8 +244,9 @@ function readout(sx, sy) {
 
 function setCursor(sx, sy) {
   const L = layout();
-  if (drag) cv.style.cursor = drag.mode === 'pan' ? 'grabbing' : CURSORS[drag.h];
+  if (drag) cv.style.cursor = drag.mode === 'pan' ? 'grabbing' : drag.mode === 'rip' ? ripDragCursor(drag) : CURSORS[drag.h];
   else if (!L) cv.style.cursor = 'default';
+  else if (ripOn() && !spaceDown) cv.style.cursor = ripCursor(sx, sy);
   else if (crop.on && L.n === 1 && !spaceDown) cv.style.cursor = CURSORS[hitCrop(sx, sy)];
   else cv.style.cursor = 'grab';
 }
@@ -252,9 +255,13 @@ cv.addEventListener('pointerdown', (e) => {
   const L = layout();
   if (!L || (e.button !== 0 && e.button !== 1)) return;
   e.preventDefault();
-  cv.setPointerCapture(e.pointerId);
-  const pan = e.button === 1 || spaceDown || !crop.on || L.n > 1;
+  try { cv.setPointerCapture(e.pointerId); } catch { /* not a real pointer */ }
+  const rip = ripOn() && e.button === 0 && !spaceDown;
+  // Keys go to the view (Enter, Delete, arrows), not a panel button that kept focus.
+  if (rip && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  const pan = !rip && (e.button === 1 || spaceDown || !crop.on || L.n > 1);
   drag = pan ? { mode: 'pan', x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }
+    : rip ? ripDown(e.offsetX, e.offsetY)
     : { mode: 'crop', h: hitCrop(e.offsetX, e.offsetY), p0: toContent(e.offsetX, e.offsetY), r0: { ...crop } };
   setCursor(e.offsetX, e.offsetY);
 });
@@ -264,15 +271,28 @@ cv.addEventListener('pointermove', (e) => {
     view.cy = drag.cy - (e.clientY - drag.y) / view.z;
     view.fit = false;
     drawSoon();
-  } else if (drag) cropDrag(drag, toContent(e.offsetX, e.offsetY));
-  else setCursor(e.offsetX, e.offsetY);
+  } else if (drag && drag.mode === 'rip') ripMove(drag, e.offsetX, e.offsetY);
+  else if (drag) cropDrag(drag, toContent(e.offsetX, e.offsetY));
+  else {
+    if (ripOn()) ripHover(e.offsetX, e.offsetY);
+    setCursor(e.offsetX, e.offsetY);
+  }
   readout(e.offsetX, e.offsetY);
 });
-const endDrag = (e) => { if (!drag) return; drag = null; setCursor(e.offsetX, e.offsetY); };
+const endDrag = (e) => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (d.mode === 'rip') ripUp(d, e.offsetX, e.offsetY);
+  setCursor(e.offsetX, e.offsetY);
+};
 cv.addEventListener('pointerup', endDrag);
 cv.addEventListener('pointercancel', endDrag);
 cv.addEventListener('pointerleave', () => { if (!drag) $('#readout').textContent = ''; });
-cv.addEventListener('dblclick', () => { if (!crop.on) fitView(); });
+cv.addEventListener('dblclick', (e) => {
+  if (ripOn()) ripDblClick(e.offsetX, e.offsetY);
+  else if (!crop.on) fitView();
+});
 cv.addEventListener('wheel', (e) => {
   if (!state.base) return;
   e.preventDefault();

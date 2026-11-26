@@ -59,6 +59,7 @@
   <aside class="side">
     <div class="ttabs" role="tablist" aria-label="Tools">
       <button role="tab" type="button" id="tab-transform" aria-controls="pan-transform" data-tab="transform">Transform</button>
+      <button role="tab" type="button" id="tab-ripper" aria-controls="pan-ripper" data-tab="ripper" title="Texture Ripper: flatten part of a photo">Ripper</button>
       <button role="tab" type="button" id="tab-color" aria-controls="pan-color" data-tab="color">Color</button>
       <button role="tab" type="button" id="tab-effects" aria-controls="pan-effects" data-tab="effects">Effects</button>
       <button role="tab" type="button" id="tab-tiling" aria-controls="pan-tiling" data-tab="tiling">Tiling</button>
@@ -205,6 +206,62 @@
           <button class="btn primary" id="cs-apply" type="button">Change canvas</button>
           <p class="hint">Smaller than the image cuts it from the anchor side. Extend edge pixels is a good padding for texture atlases.</p>
         </section>
+      </div>
+
+      <!-- RIPPER: unwarps areas of a photo into flat textures -->
+      <div class="tpanel" role="tabpanel" id="pan-ripper" aria-labelledby="tab-ripper" hidden>
+        <p class="hint note">Texture Ripper: mark a surface in a photo by its 4 corners and it comes out flat, with the perspective taken out. Bend the edges to follow curved surfaces.</p>
+
+        <section class="sec">
+          <div class="sec-head">
+            <h2>Areas</h2>
+            <button class="chip" id="rp-new" type="button" title="Add an area in the middle of the view">+ New area</button>
+          </div>
+          <div class="chips" id="rp-list" role="group" aria-label="Areas"></div>
+          <p class="hint" id="rp-how">Click the 4 corners of a surface on the image, in any order, or drag a rectangle and then move its corners. Esc cancels.</p>
+          <label class="check"><input type="checkbox" data-v="ripGrid">Show grid</label>
+        </section>
+
+        <section class="sec" id="rp-area" hidden>
+          <div class="sec-head">
+            <h2 id="rp-title">Area 1</h2>
+            <div class="chips">
+              <button class="chip" id="rp-straight" type="button" title="Remove every bend from this area's edges">Straighten</button>
+              <button class="chip" id="rp-del" type="button" title="Delete this area (Delete)">Delete</button>
+            </div>
+          </div>
+          <div class="rp-prev" id="rp-prev-box">
+            <canvas id="rp-prev" aria-label="Preview of the extracted texture"></canvas>
+            <span class="hint" id="rp-prev-msg" hidden></span>
+          </div>
+          <p class="hint warn" id="rp-warn" hidden>The corners cross over or fold in. Drag them into a 4-sided shape.</p>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="rp-auto">Auto size</label>
+            <span class="mono muted" id="rp-auto-out"></span>
+          </div>
+          <div class="dims">
+            <label class="fld">Width<input type="number" id="rp-w" min="1" max="8192" step="1"></label>
+            <button class="ibtn lock" id="rp-lock" type="button" aria-pressed="true" aria-label="Keep proportions" title="Keep proportions">
+              <svg viewBox="0 0 16 16"><path d="M6.5 9.5l3-3"/><path d="M7.2 4.3l1.1-1.1a2.8 2.8 0 0 1 4 4l-1.1 1.1"/><path d="M8.8 11.7l-1.1 1.1a2.8 2.8 0 0 1-4-4l1.1-1.1"/></svg>
+            </button>
+            <label class="fld">Height<input type="number" id="rp-h" min="1" max="8192" step="1"></label>
+          </div>
+          <div class="chips">
+            <button class="chip" type="button" data-rps="pot" title="Nearest power of two on each side">Power of 2</button>
+            <button class="chip" type="button" data-rps="square" title="Make both sides as long as the longer one">Square</button>
+            <button class="chip" type="button" data-rps="0.5">50%</button>
+            <button class="chip" type="button" data-rps="2">200%</button>
+          </div>
+          <p class="hint">Auto takes the longer of the top and bottom edges by the longer of the two sides, in photo pixels, so no detail is lost. Setting the final size here is sharper than resizing afterwards.</p>
+          <button class="btn primary" id="rp-extract" type="button" title="Replace the image with this area, flattened (Enter). Ctrl+Z goes back to the photo.">Extract <small>Enter</small></button>
+        </section>
+
+        <section class="sec">
+          <h2>All areas</h2>
+          <button class="btn" id="rp-zip" type="button">Export all areas…</button>
+          <p class="hint">One file per area (in a ZIP when there are several), in the Export format below, with the current Color, Effects and Tiling settings.</p>
+        </section>
+        <p class="hint pad">Drag a ring on an edge to bend it; new rings appear for finer curves. Double-click a bend point, or select it and press Delete, to remove it. Drag inside an area to move it. Arrow keys nudge the selected point (Shift: 10 px). Transform steps carry the areas along.</p>
       </div>
 
       <!-- COLOR -->
@@ -545,6 +602,7 @@
 <script src="js/image.js"></script>
 <script src="js/filters.js"></script>
 <script src="js/transform.js"></script>
+<script src="js/ripper.js"></script>
 <script src="js/color.js"></script>
 <script src="js/effects.js"></script>
 <script src="js/tiling.js"></script>
@@ -555,6 +613,7 @@
 <script src="js/viewer.js"></script>
 <script src="js/panels.js"></script>
 <script src="js/tools.js"></script>
+<script src="js/ripper-ui.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
