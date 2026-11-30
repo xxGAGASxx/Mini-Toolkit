@@ -30,6 +30,8 @@ Tools marked **Needs internet** load a library from a CDN (cdn.jsdelivr.net / un
 
 ### 3D Debug Viewer
 - 3D Mesh debug modes
+- Rigged / animated models: play, scrub and loop the file's clips at different speeds, rest (bind) pose, skeleton overlay, bone / influence / morph target counts
+- Screenshot button (bottom left of the 3D view) saves the view as a PNG
 - **Needs internet** for the whole tool (loads three.js)
 
 ### Diagram Editor
