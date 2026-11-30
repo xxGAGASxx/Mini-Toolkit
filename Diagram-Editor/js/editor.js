@@ -20,6 +20,7 @@ const state = {
   editingId: null,    // element whose text is being edited
   spaceDown: false,
   dirty: false,
+  file: null,         // FileSystemFileHandle that Save writes to (Chrome/Edge), or null
 };
 
 const svg = $('#svg'), stage = $('#stage'), workspace = $('#workspace');
@@ -761,7 +762,8 @@ function normalizeElement(el) {
   return out;
 }
 
-function loadDocument(data) {
+// `file` is the handle the diagram was opened from, so Save can write back to it.
+function loadDocument(data, file = null) {
   if (!data || !Array.isArray(data.elements)) throw new Error('This file is not a diagram saved by this editor.');
   finishTextEdit();
   clearBlobUrls();
@@ -772,6 +774,7 @@ function loadDocument(data) {
     elements: data.elements.map(normalizeElement),
     assets: { ...(data.assets || {}) },
   };
+  setLinkedFile(file);   // only once the new diagram is in place, so Save never writes the old one over it
   state.sel = [];
   state.hoverId = null;
   state.dirty = false;
@@ -784,16 +787,63 @@ function loadDocument(data) {
 
 const fileBase = () => (state.doc.name || '').trim().replace(/[\\/:*?"<>|]+/g, '-') || 'diagram';
 
-function saveFile() {
-  finishTextEdit();
-  downloadBlob(new Blob([serialize()], { type: 'application/json' }), fileBase() + '.json');
-  state.dirty = false;
-  toast(`Saved ${fileBase()}.json to your downloads`);
+// Chrome and Edge can write to a file the user picked. Other browsers can only download a new copy.
+const canPickFiles = typeof window.showOpenFilePicker === 'function' && typeof window.showSaveFilePicker === 'function';
+const PICKER = { id: 'diagram-editor', types: [{ description: 'Diagram', accept: { 'application/json': ['.json'] } }] };
+let saving = false;
+
+function setLinkedFile(handle) {
+  state.file = handle || null;
+  $('#docName').title = state.file ? `Save writes to ${state.file.name}` : 'Not saved to a file yet';
 }
 
-async function openFile(file) {
+async function writeToFile(handle, text) {
+  if (handle.queryPermission && await handle.queryPermission({ mode: 'readwrite' }) !== 'granted'
+    && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted') throw new Error('writing to it was not allowed');
+  const out = await handle.createWritable();
+  await out.write(text);
+  await out.close();
+}
+
+// Save writes over the linked file (the one opened or last saved). Without one, or with
+// asNew (Save as), it asks for a new file and links the diagram to that file from then on.
+async function saveFile(asNew = false) {
+  finishTextEdit();
+  if (!canPickFiles) return downloadDiagram(asNew);
+  if (saving) return;
+  saving = true;
+  let handle = asNew ? null : state.file;
   try {
-    loadDocument(JSON.parse(await readFile(file, 'Text')));
+    if (!handle) handle = await showSaveFilePicker({ ...PICKER, suggestedName: fileBase() + '.json' });
+    const snap = snapshot();
+    await writeToFile(handle, serialize());
+    setLinkedFile(handle);
+    if (snapshot() === snap) state.dirty = false;   // nothing changed while writing
+    toast(`Saved ${handle.name}`);
+  } catch (err) {
+    if (err.name === 'AbortError') return;   // picker closed
+    const why = err.message.replace(/\.?$/, '.');
+    toast(`Could not save${handle ? ' ' + handle.name : ''}: ${why}${asNew ? '' : ' Use File › Save as… to pick another file.'}`);
+  } finally {
+    saving = false;
+  }
+}
+
+function downloadDiagram(asNew) {
+  let base = fileBase();
+  if (asNew) {
+    const name = prompt('Save a copy as', base);
+    if (name === null) return;
+    base = name.trim().replace(/\.json$/i, '').replace(/[\\/:*?"<>|]+/g, '-') || base;
+  }
+  downloadBlob(new Blob([serialize()], { type: 'application/json' }), base + '.json');
+  state.dirty = false;
+  toast(`Saved ${base}.json to your downloads`);
+}
+
+async function openFile(file, handle = null) {
+  try {
+    loadDocument(JSON.parse(await readFile(file, 'Text')), handle);
     toast(`Opened ${file.name}`);
   } catch (err) {
     toast(err instanceof SyntaxError ? `${file.name} is not a valid diagram file.` : err.message);

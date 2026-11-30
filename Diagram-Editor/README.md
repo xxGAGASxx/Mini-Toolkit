@@ -26,7 +26,11 @@ Moving elements snaps to the grid and lines up with other elements' edges and ce
 
 ## Saving and exporting
 
-- **Save** downloads a `.json` file containing all images and icons the diagram uses. Open it with **File › Open** or drop it on the canvas.
+- Diagrams are `.json` files that contain all images and icons they use. Open one with **File › Open** or drop it on the canvas.
+- **Save** writes over the file the diagram was opened from or last saved to. A diagram that has no file yet asks where to save, like **Save as**.
+- **Save as…** always asks for a new file, and from then on **Save** writes to that file. The file you opened stays as it was.
+- Hover the diagram name to see which file **Save** writes to.
+- Writing to files works in Chrome and Edge. Firefox and Safari can't write to a file on disk, so there **Save** downloads a new copy and **Save as…** asks for the name of the copy first.
 - The current diagram is also autosaved in the browser and comes back when you reopen the page.
 - **Export** writes PNG (1× or 2×), JPG or SVG of the canvas page. Turn on **Transparent background** in the canvas properties for a transparent PNG/SVG.
 
@@ -48,7 +52,7 @@ The icons in `icons/` are embedded into `js/icon-library.js` because browsers do
 | Enter or F2 | Edit text of the selected element |
 | Ctrl+] / Ctrl+[ | Bring forward / send backward |
 | Ctrl+Shift+] / Ctrl+Shift+[ | Bring to front / send to back |
-| Ctrl+S, Ctrl+O | Save, open |
+| Ctrl+S, Ctrl+Shift+S, Ctrl+O | Save, save as, open |
 | Ctrl + mouse wheel, Ctrl++ / Ctrl+-, Ctrl+0, Shift+1 | Zoom, actual size, fit page |
 | Space + drag, or middle mouse | Pan |
 | Shift while resizing | Flip the aspect-ratio lock |

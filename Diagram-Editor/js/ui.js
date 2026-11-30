@@ -13,9 +13,10 @@ function confirmDiscard(action) {
 
 const COMMANDS = {
   new: () => { if (confirmDiscard('Start a new diagram')) loadDocument(blankDoc()); },
-  open: () => $('#fileOpen').click(),
+  open: openDiagram,
   example: () => { if (confirmDiscard('Open the example')) loadDocument(exampleDoc()); },
-  save: saveFile,
+  save: () => saveFile(false),
+  saveAs: () => saveFile(true),
   exportPng: () => exportRaster('png', 1),
   exportPng2x: () => exportRaster('png', 2),
   exportJpg: () => exportRaster('jpeg', 2),
@@ -191,7 +192,13 @@ workspace.addEventListener('drop', e => {
   if (raw) return createItem(JSON.parse(raw), p);
   const files = [...e.dataTransfer.files];
   const json = files.find(f => /\.json$/i.test(f.name));
-  if (json) { if (confirmDiscard(`Open ${json.name}`)) openFile(json); return; }
+  if (json) {
+    // Ask for the file's handle now (it is only available during the drop) so Save can write back to it.
+    const item = [...e.dataTransfer.items].find(i => i.kind === 'file' && i.getAsFile()?.name === json.name);
+    const handle = canPickFiles && item && item.getAsFileSystemHandle ? item.getAsFileSystemHandle().catch(() => null) : null;
+    if (confirmDiscard(`Open ${json.name}`)) Promise.resolve(handle).then(h => openFile(json, h && h.kind === 'file' ? h : null));
+    return;
+  }
   const images = files.filter(f => f.type.startsWith('image/'));
   if (images.length) addImageFiles(images, p);
 });
@@ -214,6 +221,19 @@ $('#fileImage').addEventListener('change', e => {
   if (imageMode === 'element') setElementImage(files[0]);
   else addImageFiles(files, viewCenter());
 });
+// Chrome and Edge open through the file system picker, which gives a handle Save can write back to.
+async function openDiagram() {
+  if (!canPickFiles) return $('#fileOpen').click();
+  let handle, file;
+  try {
+    [handle] = await showOpenFilePicker(PICKER);
+    file = await handle.getFile();
+  } catch (err) {
+    if (err.name !== 'AbortError') toast(`Could not open the file: ${err.message}`);
+    return;
+  }
+  if (confirmDiscard(`Open ${file.name}`)) openFile(file, handle);
+}
 $('#fileOpen').addEventListener('change', e => {
   const file = e.target.files[0];
   e.target.value = '';
@@ -502,7 +522,7 @@ function openIconPicker(anchor, onPick) {
 
 const KEYMAP = {
   'mod+z': 'undo', 'mod+shift+z': 'redo', 'mod+y': 'redo',
-  'mod+s': 'save', 'mod+o': 'open', 'mod+d': 'duplicate', 'mod+a': 'selectAll',
+  'mod+s': 'save', 'mod+shift+s': 'saveAs', 'mod+o': 'open', 'mod+d': 'duplicate', 'mod+a': 'selectAll',
   'delete': 'delete', 'backspace': 'delete', 'escape': 'deselect', 'enter': 'editText', 'f2': 'editText',
   'mod+]': 'forward', 'mod+[': 'backward', 'mod+shift+]': 'front', 'mod+shift+[': 'back',
   'mod+=': 'zoomIn', 'mod+shift+=': 'zoomIn', 'mod+-': 'zoomOut', 'mod+0': 'zoomReset', 'shift+1': 'zoomFit',
