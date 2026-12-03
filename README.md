@@ -83,3 +83,15 @@ Tools marked **Needs internet** load a library from a CDN (cdn.jsdelivr.net / un
 - Export 8-bit (dithered) or 16-bit PNG, straight or premultiplied alpha; the PNG keeps the settings, so it opens again for editing. Save / open .json
 - 59 presets in three groups (still, animated, tiling and masks): explosions, fire loops, portals, slashes, lightning strikes, magic circles, splats, variant sheets and more. Your own presets saved in the browser, undo / redo, autosave
 - Open `VFXGenerator/vfx-generator.html`. Works offline
+
+### PBR Map Generator
+- Turn one texture into a set of PBR material maps: Base Color, Normal, Roughness, Metallic, Ambient Occlusion, Height and Emission
+- Base Color: remove baked shading, brightness, contrast, saturation, hue shift
+- Height: read from brightness or one color channel, invert, stretch to full range, smoothing, contrast, level. Normal and Ambient Occlusion are built from it
+- Normal: strength, smoothing, large shapes, OpenGL (Y+) or DirectX (Y−) green channel
+- Roughness from a base value, the input's brightness and the crevices; Metallic for the whole surface or masked by brightness or color saturation; Emission masked by brightness, saturation or a picked color, with intensity and tint
+- Lit 3D preview on a sphere, box or plane (light angle, height and power, environment, tiling, displacement, turntable), or view each map flat in 2D
+- Tick the maps you want; "Input tiles seamlessly" makes the filters wrap around the edges so the maps tile too
+- Output at the input size or 512–4096 px, with a file prefix. Save each map as a PNG, or all ticked maps as a .zip, optionally with a packed ORM map (R ambient occlusion, G roughness, B metallic)
+- Load a texture or drop an image anywhere; opens with a sample brick texture
+- Open `PBR-Map-Generator/index.html`. Works offline. Includes three.js and JSZip in `PBR-Map-Generator/js/vendor/` (licenses in `PBR-Map-Generator/licenses/`)

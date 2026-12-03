@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PBR Map Generator</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1 class="brand">PBR Map Generator</h1>
+  <p class="status" id="status" aria-live="polite"></p>
+  <button type="button" class="btn btn-primary" id="export-zip">Export .zip</button>
+</header>
+
+<div class="work">
+
+  <aside class="rail" aria-label="Texture and maps">
+
+    <section class="block source">
+      <canvas id="src-thumb" class="src-thumb" width="144" height="144" aria-hidden="true"></canvas>
+      <div class="src-info">
+        <h2 class="block-title">Input texture</h2>
+        <p class="src-name" id="src-name">Sample bricks</p>
+        <p class="src-meta" id="src-meta">1024 × 1024</p>
+        <div class="src-actions">
+          <input type="file" id="file" accept="image/*" class="sr-only">
+          <label for="file" class="btn">Load texture</label>
+          <span class="muted">or drop an image anywhere</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <h2 class="block-title">Output</h2>
+      <div class="row">
+        <label for="out-size">Size</label>
+        <select id="out-size">
+          <option value="source">Same as input</option>
+          <option value="512">512 px</option>
+          <option value="1024" selected>1024 px</option>
+          <option value="2048">2048 px</option>
+          <option value="4096">4096 px</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="prefix">File prefix</label>
+        <input type="text" id="prefix" value="Sample_bricks" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="row row-check">
+        <input type="checkbox" id="wrap" class="tick" checked>
+        <label for="wrap">Input tiles seamlessly <span class="muted">(filters wrap around the edges)</span></label>
+      </div>
+      <div class="row row-check">
+        <input type="checkbox" id="orm" class="tick">
+        <label for="orm">Add packed ORM to the .zip <span class="muted">(R ambient occlusion, G roughness, B metallic)</span></label>
+      </div>
+    </section>
+
+    <div id="cards" class="cards"></div>
+
+    <footer class="credits">
+      <p>Everything runs in your browser. Your texture is never uploaded.</p>
+      <p>Third-party libraries: <a href="https://threejs.org/">three.js r128</a> for the 3D preview, <a href="https://stuk.github.io/jszip/">JSZip 3.10.1</a> for the .zip export. Fonts: Archivo and JetBrains Mono. All of them are bundled with the tool, so it works offline.</p>
+    </footer>
+  </aside>
+
+  <main class="stage">
+    <div class="viewport" id="viewport">
+      <canvas id="gl" aria-label="Lit 3D preview of the material"></canvas>
+      <canvas id="flat" hidden aria-label="Flat view of the selected map"></canvas>
+
+      <div class="vp-bar">
+        <div class="seg" role="group" aria-label="View" id="view-seg">
+          <button type="button" data-view="3d" aria-pressed="true">3D preview</button>
+          <button type="button" data-view="2d" aria-pressed="false">2D map</button>
+        </div>
+        <div class="seg" role="group" aria-label="Preview shape" id="shape-seg">
+          <button type="button" data-shape="sphere" aria-pressed="true">Sphere</button>
+          <button type="button" data-shape="box" aria-pressed="false">Box</button>
+          <button type="button" data-shape="plane" aria-pressed="false">Plane</button>
+        </div>
+        <div class="seg" role="group" aria-label="Map shown in 2D" id="map-chips" hidden></div>
+      </div>
+
+      <p class="vp-note" id="vp-note">Drag to orbit · scroll or pinch to zoom</p>
+      <div class="drop-veil" id="drop-veil" hidden>Drop the image to use it as the input texture</div>
+    </div>
+
+    <div class="lightbar" aria-label="Preview lighting">
+      <div class="row">
+        <label for="light-angle">Light angle</label>
+        <input type="range" id="light-angle" min="0" max="360" step="1" value="40">
+        <output for="light-angle" id="light-angle-out">40°</output>
+      </div>
+      <div class="row">
+        <label for="light-height">Light height</label>
+        <input type="range" id="light-height" min="5" max="85" step="1" value="38">
+        <output for="light-height" id="light-height-out">38°</output>
+      </div>
+      <div class="row">
+        <label for="light-power">Light power</label>
+        <input type="range" id="light-power" min="0" max="4" step="0.05" value="1.3">
+        <output for="light-power" id="light-power-out">1.30</output>
+      </div>
+      <div class="row">
+        <label for="env-power">Environment</label>
+        <input type="range" id="env-power" min="0" max="3" step="0.05" value="0.8">
+        <output for="env-power" id="env-power-out">0.80</output>
+      </div>
+      <div class="row">
+        <label for="tiling">Tiling</label>
+        <input type="range" id="tiling" min="1" max="6" step="1" value="1">
+        <output for="tiling" id="tiling-out">1×</output>
+      </div>
+      <div class="row row-check lightbar-end">
+        <input type="checkbox" id="autorotate" class="tick">
+        <label for="autorotate">Turntable</label>
+        <button type="button" class="btn btn-quiet" id="reset-view">Reset view</button>
+      </div>
+    </div>
+  </main>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- Third-party libraries, bundled in js/vendor so the tool works offline (licences in /licenses) -->
+<script src="js/vendor/three.min.js"></script>
+<script src="js/vendor/jszip.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
