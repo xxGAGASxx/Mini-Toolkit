@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autotile Builder</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1 class="brand">Autotile Builder</h1>
+  <p class="status" id="status" aria-live="polite"></p>
+  <button type="button" class="btn primary" id="zip-btn">Download .zip</button>
+</header>
+
+<div class="work">
+
+  <aside class="rail" aria-label="Settings">
+
+    <section class="card">
+      <h2>Tile set</h2>
+      <div class="seg seg-3" id="set-seg" role="group" aria-label="Tile set">
+        <button type="button" data-v="blob">Blob 47</button>
+        <button type="button" data-v="corner">Wang 16 corners</button>
+        <button type="button" data-v="edge">Wang 16 edges</button>
+      </div>
+      <p class="hint" id="set-blurb"></p>
+    </section>
+
+    <section class="card">
+      <h2>Source</h2>
+      <div class="seg" id="source-seg" role="group" aria-label="Source">
+        <button type="button" data-v="tiles">Drawn tiles</button>
+        <button type="button" data-v="procedural">Two textures</button>
+      </div>
+
+      <div id="tiles-panel" class="stack">
+        <div class="field">
+          <label for="tpl">Template</label>
+          <select id="tpl"></select>
+        </div>
+        <div class="inline wrap">
+          <input type="file" id="pic-file" accept="image/*" class="sr-only">
+          <label for="pic-file" class="btn">Load picture…</label>
+          <button type="button" class="btn ghost" id="sample-btn" title="Go back to the built-in sample picture">Use sample</button>
+        </div>
+        <p class="hint" id="pic-info"></p>
+        <div class="row">
+          <label for="tile-size">Tile size</label>
+          <div class="inline"><input type="number" id="tile-size" min="4" max="512" step="1"><span class="unit">px</span></div>
+        </div>
+        <div class="slots" id="slots" role="group" aria-label="Template slots"></div>
+        <p class="hint">Click a slot, then a tile in the picture. Shift-click the picture to place the whole template there.</p>
+        <div class="inline wrap">
+          <button type="button" class="btn" id="place-btn">Place at top-left</button>
+          <button type="button" class="btn" id="guide-btn" title="A blank PNG of this template at your tile size, to draw into">Template guide PNG</button>
+        </div>
+      </div>
+
+      <div id="proc-panel" class="stack" hidden>
+        <div class="row">
+          <label for="p-size">Tile size</label>
+          <div class="inline"><input type="number" id="p-size" min="8" max="256" step="2"><span class="unit">px</span></div>
+        </div>
+        <div class="row">
+          <label for="in-kind">Inside</label>
+          <div class="inline">
+            <select id="in-kind" class="tex-kind"></select>
+            <input type="color" id="in-color" aria-label="Inside colour">
+            <input type="file" id="in-file" accept="image/*" class="sr-only">
+            <label for="in-file" class="btn small" id="in-file-btn">Load…</label>
+          </div>
+        </div>
+        <div class="row">
+          <label for="out-kind">Outside</label>
+          <div class="inline">
+            <select id="out-kind" class="tex-kind"></select>
+            <input type="color" id="out-color" aria-label="Outside colour">
+            <input type="file" id="out-file" accept="image/*" class="sr-only">
+            <label for="out-file" class="btn small" id="out-file-btn">Load…</label>
+          </div>
+        </div>
+        <h3>Shape</h3>
+        <div class="slider" data-key="border" data-min="0.05" data-max="0.45" data-step="0.01" data-label="Border width"></div>
+        <div class="slider" data-key="roundOut" data-min="0" data-max="1" data-step="0.01" data-label="Outer corner rounding"></div>
+        <div class="slider" data-key="roundIn" data-min="0" data-max="1" data-step="0.01" data-label="Inner corner rounding"></div>
+        <div class="slider" data-key="rough" data-min="0" data-max="1" data-step="0.01" data-label="Rough edges"></div>
+        <div class="slider" data-key="detail" data-min="1" data-max="10" data-step="1" data-label="Roughness detail"></div>
+        <div class="row">
+          <label for="p-seed">Seed</label>
+          <div class="inline"><input type="number" id="p-seed" min="0" max="99999" step="1"><button type="button" class="btn small" id="seed-btn" title="New random seed">New</button></div>
+        </div>
+        <h3>Look</h3>
+        <div class="row">
+          <span class="lbl">Edges</span>
+          <div class="seg seg-sm" id="edge-seg" role="group" aria-label="Edges">
+            <button type="button" data-v="smooth">Smooth</button>
+            <button type="button" data-v="hard" title="No anti-aliasing: pixel-art edges">Pixel</button>
+          </div>
+        </div>
+        <div class="slider" data-key="outlineW" data-min="0" data-max="8" data-step="0.5" data-label="Outline width" data-unit="px"></div>
+        <div class="row">
+          <label for="p-line">Outline colour</label>
+          <input type="color" id="p-line">
+        </div>
+        <div class="slider" data-key="bevel" data-min="0" data-max="1" data-step="0.01" data-label="Bevel (light from top-left)"></div>
+        <div class="slider" data-key="bevelW" data-min="0.5" data-max="16" data-step="0.5" data-label="Bevel width" data-unit="px"></div>
+      </div>
+
+      <p class="seam" id="seam-info"></p>
+    </section>
+
+    <section class="card">
+      <h2>Sheet</h2>
+      <div class="row">
+        <span class="lbl">Layout</span>
+        <div class="seg seg-sm" id="layout-seg" role="group" aria-label="Layout">
+          <button type="button" data-v="packed" title="Tiles in order of their tile id">Packed</button>
+          <button type="button" data-v="connected" title="Neighbouring tiles join up: the sheet reads as a map">Connected</button>
+        </div>
+      </div>
+      <div class="row">
+        <label for="spacing">Tile gap</label>
+        <div class="inline"><input type="number" id="spacing" min="0" max="16" step="1"><span class="unit">px</span></div>
+      </div>
+      <div class="row">
+        <label for="extrude">Edge padding</label>
+        <div class="inline"><input type="number" id="extrude" min="0" max="8" step="1"><span class="unit">px</span></div>
+      </div>
+      <p class="hint">Edge padding repeats each tile's outer pixels around it, so filtering and mipmaps never pull in a neighbour's colours.</p>
+      <div class="row check">
+        <input type="checkbox" id="pot">
+        <label for="pot">Power-of-two sheet size</label>
+      </div>
+      <div class="row">
+        <label for="name">File name</label>
+        <input type="text" id="name" spellcheck="false" autocomplete="off">
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Export</h2>
+      <div class="row">
+        <label for="godot-folder">Godot folder</label>
+        <input type="text" id="godot-folder" spellcheck="false" autocomplete="off" title="Where the PNG will live in your Godot project">
+      </div>
+      <div class="exports">
+        <button type="button" class="btn" data-export="png">PNG sheet</button>
+        <button type="button" class="btn" data-export="json">JSON rules</button>
+        <button type="button" class="btn" data-export="godot">Godot .tres</button>
+        <button type="button" class="btn" data-export="tiled">Tiled .tsx</button>
+        <button type="button" class="btn" data-export="unity">Unity (.zip)</button>
+        <button type="button" class="btn" data-export="cs">C# lookup</button>
+        <button type="button" class="btn" data-export="gd">GDScript lookup</button>
+        <button type="button" class="btn" data-export="js">JS lookup</button>
+      </div>
+      <p class="hint" id="export-hint"></p>
+    </section>
+
+  </aside>
+
+  <section class="pane" id="source-pane" aria-label="Source">
+    <div class="pane-head">
+      <h2 id="source-title">Source</h2>
+      <span class="pane-info" id="source-info"></span>
+      <select class="zoom" id="source-zoom" aria-label="Source zoom"></select>
+    </div>
+    <div class="stage" id="source-stage"><canvas id="source-canvas" class="checker"></canvas></div>
+  </section>
+
+  <section class="pane" id="sheet-pane" aria-label="Sheet">
+    <div class="pane-head">
+      <h2>Sheet</h2>
+      <span class="pane-info" id="sheet-info"></span>
+      <label class="mini"><input type="checkbox" id="sheet-seams"> Seams</label>
+      <select class="mini-select" id="sheet-numbers" aria-label="Numbers on the sheet">
+        <option value="off">No numbers</option>
+        <option value="id">Tile ids</option>
+        <option value="mask">Masks</option>
+      </select>
+      <select class="zoom" id="sheet-zoom" aria-label="Sheet zoom"></select>
+    </div>
+    <div class="stage" id="sheet-stage">
+      <canvas id="sheet-canvas" class="checker"></canvas>
+      <div class="tip" id="sheet-tip" hidden></div>
+      <p class="stage-msg" id="sheet-msg" hidden></p>
+    </div>
+  </section>
+
+  <section class="pane" id="map-pane" aria-label="Test map">
+    <div class="pane-head">
+      <h2>Test map</h2>
+      <span class="pane-info">Left: paint · Right: erase</span>
+      <button type="button" class="btn small" id="map-random">Random</button>
+      <button type="button" class="btn small" id="map-fill">Fill</button>
+      <button type="button" class="btn small" id="map-clear">Clear</button>
+      <select class="mini-select" id="map-size" aria-label="Map size">
+        <option value="16x12">16 × 12</option>
+        <option value="24x16">24 × 16</option>
+        <option value="32x24">32 × 24</option>
+        <option value="48x32">48 × 32</option>
+      </select>
+      <label class="mini"><input type="checkbox" id="map-grid"> Grid</label>
+      <label class="mini"><input type="checkbox" id="map-nums"> Ids</label>
+      <select class="zoom" id="map-zoom" aria-label="Map zoom"></select>
+      <button type="button" class="btn small" id="map-png" title="Save the test map as a PNG">PNG</button>
+    </div>
+    <div class="stage" id="map-stage"><canvas id="map-canvas" class="checker"></canvas></div>
+    <p class="pane-foot" id="map-info">&nbsp;</p>
+  </section>
+
+</div>
+
+<div class="drop-hint" id="drop-hint" hidden><p id="drop-text">Drop the image</p></div>
+
+<script src="js/util.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/pieces.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/procedural.js"></script>
+<script src="js/compose.js"></script>
+<script src="js/export.js"></script>
+<script src="js/painter.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

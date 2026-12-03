@@ -95,3 +95,14 @@ Tools marked **Needs internet** load a library from a CDN (cdn.jsdelivr.net / un
 - Output at the input size or 512–4096 px, with a file prefix. Save each map as a PNG, or all ticked maps as a .zip, optionally with a packed ORM map (R ambient occlusion, G roughness, B metallic)
 - Load a texture or drop an image anywhere; opens with a sample brick texture
 - Open `PBR-Map-Generator/index.html`. Works offline. Includes three.js and JSZip in `PBR-Map-Generator/js/vendor/` (licenses in `PBR-Map-Generator/licenses/`)
+
+### Autotile Builder
+- Build a full autotile set from a few source tiles: a 47-tile blob set, a 16-tile Wang corner set (terrain changes such as grass to dirt) or a 16-tile Wang edge set (walls, fences, rivers, wide paths)
+- Every tile is put together from 20 quarter pieces, so all three sets come from the same art and match each other (the corner set is the blob set drawn on a grid shifted by half a tile)
+- Drawn tiles: load a picture and pick a template: 2×2 island + cross (5 tiles), 3×3 island + cross (10), 3×3 island + 2×2 hole (13), or 4 tiles turned for the other sides (top-down art). Tile size and template are detected from the picture; click a slot, then a tile, to assign it by hand. Optional background tile. A template guide PNG gives you a blank layout to draw into
+- Two textures: an inside and an outside texture (built-in grass, dirt, sand, stone, water, a flat colour, your own image, or transparent outside) plus border width, outer / inner corner rounding, rough edges (they always meet across tiles), outline, bevel, smooth or pixel edges
+- Seam check: marks joins where pieces taken from different source tiles don't line up
+- Sheet: packed (by tile id) or connected layout (neighbouring tiles join up, so the sheet reads as a map), gap between tiles, edge padding against bleeding, power-of-two size. Hover a tile to see its rule; show tile ids or masks
+- Test map: paint and erase cells, random blobs, grid and tile ids; it updates as you change the source. Save it as a PNG
+- Export the PNG sheet and the rules: JSON (tile positions, neighbour patterns, mask → tile lookup table), Godot 4 TileSet (.tres) with a terrain set, Tiled tileset (.tsx) with a Wang set, lookup code in C#, GDScript and JavaScript, and Unity files (the PNG arrives sliced; an Editor script builds Rule Tiles for blob and edge sets with Tools > Autotile Builder > Build Rule Tiles, needs the 2D Tilemap Extras package). Everything as one .zip
+- Open `AutotileBuilder/autotile-builder.html`. Works offline
