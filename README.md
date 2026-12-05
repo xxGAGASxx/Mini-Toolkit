@@ -93,3 +93,9 @@ All tools open straight from disk in the browser. Most work fully offline; the f
 - **Input:** a picture of tiles drawn in one of the templates (a blank template guide PNG is available), or an inside and an outside texture (built-in or your own image).
 - **Export:** the PNG sheet and its rules as JSON, a Godot 4 TileSet (.tres), a Tiled tileset (.tsx), lookup code (C#, GDScript, JavaScript) and Unity files that build Rule Tiles; everything as one .zip.
 - **Offline:** Works offline.
+
+### [3D-2-Sprite](3D-2-Sprite/3d-2-sprite.html)
+- Renders an animated 3D model into sprites: every clip from 1 to 64 directions through one fixed camera (side, 3/4, isometric, top-down or any angle; orthographic or perspective), with one scale and pivot for all frames and walks kept in place. Lit, unlit, toon or silhouette shading, a ground shadow, normal maps for 2D lights, and a pixel-art mode with outline, color limit and dither. One side can be rendered and the other mirrored in the engine.
+- **Input:** an FBX or glTF / GLB model with its textures, plus animation-only FBX / glTF files for the same skeleton (Mixamo style). It opens with a built-in robot sample.
+- **Export:** PNG sheets (one per clip, one for everything, or single PNGs) with matching normal-map and shadow sheets, and a JSON of frame positions, pivot, timing and directions, all as one .zip; an animated GIF of one clip in one direction.
+- **Offline:** Works offline. three.js r170 and its loaders are bundled in `3D-2-Sprite/js/vendor/` (see `3D-2-Sprite/js/vendor/README.md`; licenses in `3D-2-Sprite/licenses/`).

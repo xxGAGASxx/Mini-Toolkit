@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D-2-Sprite</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="top">
+  <h1 class="brand">3D-2-Sprite</h1>
+  <div class="top-actions">
+    <button type="button" class="btn" id="open-btn">Open model…</button>
+    <button type="button" class="btn" id="anim-btn" disabled title="Add clips from more FBX / glTF files with the same skeleton">Add animations…</button>
+    <button type="button" class="btn ghost" id="sample-btn">Robot sample</button>
+  </div>
+  <p class="status" id="status" aria-live="polite"></p>
+  <button type="button" class="btn primary" id="zip-btn">Download .zip</button>
+  <input type="file" id="open-input" multiple hidden accept=".fbx,.glb,.gltf,.bin,.png,.jpg,.jpeg,.webp,.tga,.bmp,.gif">
+  <input type="file" id="anim-input" multiple hidden accept=".fbx,.glb,.gltf,.bin">
+  <input type="file" id="pal-input" hidden accept=".hex,.gpl,.pal,.txt,.png,.gif,.bmp,.jpg,.jpeg,.webp">
+</header>
+
+<div class="work">
+
+  <aside class="rail" aria-label="Settings">
+
+    <section class="card">
+      <h2>Model</h2>
+      <p class="model-name" id="model-name">–</p>
+      <p class="hint" id="model-stats"></p>
+      <ul class="warn-list" id="model-warn" hidden></ul>
+      <div class="field">
+        <label for="front">Front of the model</label>
+        <select id="front" data-k="front" data-num>
+          <option value="0">+Z (glTF, Mixamo, Blender export)</option>
+          <option value="180">−Z</option>
+          <option value="-90">+X</option>
+          <option value="90">−X</option>
+        </select>
+      </div>
+      <label class="check"><input type="checkbox" data-k="recenter"> Stand it on the ground, centered</label>
+      <p class="hint">Pick the front that makes direction S show the model's face. Centering helps models whose origin is not at their feet.</p>
+    </section>
+
+    <section class="card">
+      <h2>Animations</h2>
+      <div class="row2">
+        <div class="field"><label for="fps">Frames per second</label><input type="number" id="fps" data-k="fps" min="1" max="60" step="1"></div>
+        <label class="check self-end"><input type="checkbox" data-k="inPlace"> In place</label>
+      </div>
+      <p class="hint">In place takes out the walk forward, so walks and runs stay in the frame.</p>
+      <div class="clips" id="clip-list"></div>
+      <p class="hint" id="clip-empty" hidden>No animation: the model is rendered in its rest pose. Use Add animations… or drop animation files on the page.</p>
+    </section>
+
+    <section class="card">
+      <h2>Camera</h2>
+      <div class="seg seg-5" id="preset-seg" role="group" aria-label="Camera presets">
+        <button type="button" data-p="side" title="From the side (0°)">Side</button>
+        <button type="button" data-p="threeq" title="45° from above">3/4</button>
+        <button type="button" data-p="iso2" title="Pixel-art isometric for 2:1 tiles (30°)">Iso 2:1</button>
+        <button type="button" data-p="iso" title="True isometric (35.26°)">Iso</button>
+        <button type="button" data-p="top" title="Straight down (90°)">Top</button>
+      </div>
+      <div class="field range">
+        <label for="pitch">Looking down</label>
+        <input type="range" id="pitch" data-k="pitch" min="0" max="90" step="0.01">
+        <output data-for="pitch"></output>
+      </div>
+      <div class="seg" data-k="projection" role="group" aria-label="Projection">
+        <button type="button" data-v="ortho">Orthographic</button>
+        <button type="button" data-v="persp">Perspective</button>
+      </div>
+      <div class="field range" data-show="projection=persp">
+        <label for="distance">Distance</label>
+        <input type="range" id="distance" data-k="distance" min="1.2" max="12" step="0.1">
+        <output data-for="distance"></output>
+      </div>
+      <p class="hint" data-show="projection=persp">Distance is in model sizes. Closer gives stronger perspective; the frame is filled the same way.</p>
+    </section>
+
+    <section class="card">
+      <h2>Directions</h2>
+      <div class="seg seg-5" data-k="dirCount" data-num role="group" aria-label="Number of directions">
+        <button type="button" data-v="1">1</button>
+        <button type="button" data-v="2">2</button>
+        <button type="button" data-v="4">4</button>
+        <button type="button" data-v="8">8</button>
+        <button type="button" data-v="16">16</button>
+      </div>
+      <div class="row2">
+        <div class="field"><label for="dirCount">Or any number</label><input type="number" id="dirCount" data-k="dirCount" min="1" max="64" step="1"></div>
+        <div class="field">
+          <label for="dirStart">First direction</label>
+          <select id="dirStart" data-k="dirStart" data-num>
+            <option value="270">S (facing camera)</option>
+            <option value="292.5">SSE</option>
+            <option value="315">SE</option>
+            <option value="337.5">ESE</option>
+            <option value="0">E (facing right)</option>
+            <option value="22.5">ENE</option>
+            <option value="45">NE</option>
+            <option value="67.5">NNE</option>
+            <option value="90">N (facing away)</option>
+            <option value="112.5">NNW</option>
+            <option value="135">NW</option>
+            <option value="157.5">WNW</option>
+            <option value="180">W (facing left)</option>
+            <option value="202.5">WSW</option>
+            <option value="225">SW</option>
+            <option value="247.5">SSW</option>
+          </select>
+        </div>
+      </div>
+      <div class="seg" data-k="dirOrder" role="group" aria-label="Order">
+        <button type="button" data-v="cw">Clockwise</button>
+        <button type="button" data-v="ccw">Counter-clockwise</button>
+      </div>
+      <label class="check"><input type="checkbox" data-k="oneSide"> Render one side, mirror the rest in the engine</label>
+      <div class="seg" data-k="side" data-show="oneSide" role="group" aria-label="Side to render">
+        <button type="button" data-v="right">Render the right side</button>
+        <button type="button" data-v="left">Render the left side</button>
+      </div>
+      <p class="hint" data-show="oneSide">A mirrored sprite has its light coming from the other side, and the hands swap.</p>
+    </section>
+
+    <section class="card">
+      <h2>Frame</h2>
+      <div class="row3">
+        <div class="field"><label for="cellW">Width</label><input type="number" id="cellW" data-k="cellW" min="8" max="1024" step="1"></div>
+        <div class="field"><label for="cellH">Height</label><input type="number" id="cellH" data-k="cellH" min="8" max="1024" step="1"></div>
+        <div class="field">
+          <label for="cell-preset">Square</label>
+          <select id="cell-preset">
+            <option value="">…</option>
+            <option value="16">16</option><option value="24">24</option><option value="32">32</option>
+            <option value="48">48</option><option value="64">64</option><option value="96">96</option>
+            <option value="128">128</option><option value="192">192</option><option value="256">256</option>
+            <option value="384">384</option><option value="512">512</option>
+          </select>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" data-k="autoFit"> Fit the model to the frame</label>
+      <div class="row2">
+        <div class="seg" data-k="fitAlign" role="group" aria-label="Placement">
+          <button type="button" data-v="bottom">Feet at bottom</button>
+          <button type="button" data-v="center">Centered</button>
+        </div>
+        <div class="field"><label for="margin">Margin px</label><input type="number" id="margin" data-k="margin" min="0" max="128" step="1"></div>
+      </div>
+      <div class="row3">
+        <div class="field"><label for="scale" id="scale-label">Pixels per unit</label><input type="number" id="scale" data-k="scale" min="0.0001" step="any"></div>
+        <div class="field"><label for="pivotX">Pivot X</label><input type="number" id="pivotX" data-k="pivotX" min="-4096" max="4096" step="1"></div>
+        <div class="field"><label for="pivotY">Pivot Y</label><input type="number" id="pivotY" data-k="pivotY" min="-4096" max="4096" step="1"></div>
+      </div>
+      <p class="hint fit-info" id="fit-info"></p>
+      <div class="row-end" data-show="!autoFit"><button type="button" class="btn small" id="fit-now">Fit again</button></div>
+      <p class="hint">The pivot is the model's origin on the ground, in pixels from the frame's top-left. Typing a scale or pivot keeps it for every model, so characters share one scale.</p>
+    </section>
+
+    <section class="card">
+      <h2>Look</h2>
+      <div class="seg seg-4" data-k="shading" role="group" aria-label="Shading">
+        <button type="button" data-v="lit">Lit</button>
+        <button type="button" data-v="unlit">Unlit</button>
+        <button type="button" data-v="toon">Toon</button>
+        <button type="button" data-v="silhouette">Silhouette</button>
+      </div>
+      <div class="field range" data-show="shading=toon">
+        <label for="toonSteps">Shade steps</label>
+        <input type="range" id="toonSteps" data-k="toonSteps" min="2" max="6" step="1">
+        <output data-for="toonSteps"></output>
+      </div>
+      <div class="field inline" data-show="shading=silhouette">
+        <label for="silColor">Color</label>
+        <input type="color" id="silColor" data-k="silColor">
+      </div>
+      <div data-show="shading=lit|toon" class="stack">
+        <div class="field range">
+          <label for="lightAz">Light from</label>
+          <input type="range" id="lightAz" data-k="lightAz" min="-180" max="180" step="1">
+          <output data-for="lightAz"></output>
+        </div>
+        <div class="field range">
+          <label for="lightEl">Light height</label>
+          <input type="range" id="lightEl" data-k="lightEl" min="0" max="90" step="1">
+          <output data-for="lightEl"></output>
+        </div>
+        <div class="field range">
+          <label for="lightInt">Light strength</label>
+          <input type="range" id="lightInt" data-k="lightInt" min="0" max="8" step="0.05">
+          <output data-for="lightInt"></output>
+        </div>
+        <div class="field range">
+          <label for="ambient">Fill light</label>
+          <input type="range" id="ambient" data-k="ambient" min="0" max="4" step="0.05">
+          <output data-for="ambient"></output>
+        </div>
+        <div class="field range">
+          <label for="rim">Rim light</label>
+          <input type="range" id="rim" data-k="rim" min="0" max="8" step="0.05">
+          <output data-for="rim"></output>
+        </div>
+        <div class="field range">
+          <label for="exposure">Brightness</label>
+          <input type="range" id="exposure" data-k="exposure" min="0.2" max="3" step="0.01">
+          <output data-for="exposure"></output>
+        </div>
+        <p class="hint">The light stays on the same side of the screen in every direction.</p>
+      </div>
+      <h3>Ground shadow</h3>
+      <div class="seg seg-3" data-k="shadow" role="group" aria-label="Ground shadow">
+        <button type="button" data-v="off">Off</button>
+        <button type="button" data-v="in">In the sprite</button>
+        <button type="button" data-v="sheet">Own sheet</button>
+      </div>
+      <div class="field range" data-show="shadow=in|sheet">
+        <label for="shadowOpacity">Darkness</label>
+        <input type="range" id="shadowOpacity" data-k="shadowOpacity" min="0.05" max="1" step="0.01">
+        <output data-for="shadowOpacity"></output>
+      </div>
+      <h3>Normal map</h3>
+      <label class="check"><input type="checkbox" data-k="normalPass"> Also export normal maps (for 2D lights)</label>
+      <label class="check" data-show="normalPass"><input type="checkbox" data-k="normalFlipY"> Green points down (DirectX)</label>
+    </section>
+
+    <section class="card">
+      <h2>Pixels</h2>
+      <div class="seg" data-k="mode" role="group" aria-label="Output style">
+        <button type="button" data-v="smooth">Smooth</button>
+        <button type="button" data-v="pixel">Pixel art</button>
+      </div>
+      <div data-show="mode=smooth" class="stack">
+        <div class="field">
+          <label>Supersampling</label>
+          <div class="seg seg-4" data-k="ss" data-num role="group" aria-label="Supersampling">
+            <button type="button" data-v="1">1×</button>
+            <button type="button" data-v="2">2×</button>
+            <button type="button" data-v="3">3×</button>
+            <button type="button" data-v="4">4×</button>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" data-k="bleed"> Fill see-through pixels with the edge color</label>
+        <p class="hint">Stops dark fringes when the engine smooths the sprite.</p>
+      </div>
+      <div data-show="mode=pixel" class="stack">
+        <div class="field">
+          <label>Sampling</label>
+          <div class="seg" data-k="pixelSampling" role="group" aria-label="Sampling">
+            <button type="button" data-v="avg" title="Average 16 samples per pixel: steadier shapes and colors">Averaged</button>
+            <button type="button" data-v="sharp" title="One sample per pixel: crisper, noisier">Sharp</button>
+          </div>
+        </div>
+        <div class="field range">
+          <label for="alphaCut">Edge cut</label>
+          <input type="range" id="alphaCut" data-k="alphaCut" min="5" max="95" step="1">
+          <output data-for="alphaCut"></output>
+        </div>
+        <h3>Outline</h3>
+        <div class="seg seg-3" data-k="outline" role="group" aria-label="Outline">
+          <button type="button" data-v="none">None</button>
+          <button type="button" data-v="outer">Outside</button>
+          <button type="button" data-v="inner">Inside</button>
+        </div>
+        <div class="row-wrap" data-show="!outline=none">
+          <input type="color" data-k="outlineColor" aria-label="Outline color">
+          <label class="check"><input type="checkbox" data-k="outlineShade"> Darker sprite color</label>
+          <label class="check"><input type="checkbox" data-k="outlineCorners"> Corners</label>
+        </div>
+        <h3>Colors</h3>
+        <div class="seg seg-3" data-k="palMode" role="group" aria-label="Color limit">
+          <button type="button" data-v="off">All</button>
+          <button type="button" data-v="auto">Limit</button>
+          <button type="button" data-v="file">Palette file</button>
+        </div>
+        <div class="field" data-show="palMode=auto">
+          <label for="colors">Colors for the whole export</label>
+          <select id="colors" data-k="colors" data-num>
+            <option value="4">4</option><option value="6">6</option><option value="8">8</option>
+            <option value="12">12</option><option value="16">16</option><option value="24">24</option>
+            <option value="32">32</option><option value="48">48</option><option value="64">64</option>
+          </select>
+        </div>
+        <div class="row-wrap" data-show="palMode=file">
+          <button type="button" class="btn small" id="pal-btn">Load palette…</button>
+          <span class="hint">.gpl .pal .hex .txt or a swatch image</span>
+        </div>
+        <div class="swatches" id="swatches" data-show="!palMode=off"></div>
+        <p class="hint" id="pal-count" data-show="!palMode=off"></p>
+        <div data-show="!palMode=off" class="stack">
+          <div class="field">
+            <label>Dither</label>
+            <div class="seg seg-4" data-k="dither" role="group" aria-label="Dither">
+              <button type="button" data-v="none">Off</button>
+              <button type="button" data-v="2">2×2</button>
+              <button type="button" data-v="4">4×4</button>
+              <button type="button" data-v="8">8×8</button>
+            </div>
+          </div>
+          <div class="field range" data-show="!dither=none">
+            <label for="ditherAmt">Dither strength</label>
+            <input type="range" id="ditherAmt" data-k="ditherAmt" min="5" max="150" step="1">
+            <output data-for="ditherAmt"></output>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Sheet</h2>
+      <div class="seg seg-3" data-k="layout" role="group" aria-label="Layout">
+        <button type="button" data-v="clip" title="One sheet for each clip">Per clip</button>
+        <button type="button" data-v="single">One sheet</button>
+        <button type="button" data-v="files">Single PNGs</button>
+      </div>
+      <p class="hint" data-show="layout=clip|single">Each row is one direction; a long clip wraps onto more rows.</p>
+      <div class="row2">
+        <div class="field">
+          <label for="baseName">File name</label>
+          <input type="text" id="baseName" data-k="baseName" spellcheck="false">
+        </div>
+        <div class="field" data-show="layout=clip|single">
+          <label for="maxSheet">Largest sheet</label>
+          <select id="maxSheet" data-k="maxSheet" data-num>
+            <option value="1024">1024</option><option value="2048">2048</option>
+            <option value="4096">4096</option><option value="8192">8192</option>
+          </select>
+        </div>
+      </div>
+      <div class="row2" data-show="layout=clip|single">
+        <div class="field"><label for="spacing">Gap between frames</label><input type="number" id="spacing" data-k="spacing" min="0" max="64" step="1"></div>
+        <div class="field"><label for="sheetMargin">Sheet border</label><input type="number" id="sheetMargin" data-k="sheetMargin" min="0" max="64" step="1"></div>
+      </div>
+      <label class="check" data-show="layout=clip|single"><input type="checkbox" data-k="pot"> Power-of-two sheet size</label>
+    </section>
+
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas id="view" aria-label="3D view"></canvas>
+    <div class="frame-box" id="frame-box" hidden><span class="pivot-mark" id="pivot-mark" title="Pivot"></span></div>
+    <div class="stage-bar">
+      <div class="seg" data-k="view" role="group" aria-label="3D view">
+        <button type="button" data-v="camera">Sprite camera</button>
+        <button type="button" data-v="free">Free orbit</button>
+      </div>
+      <span class="stage-info" id="stage-info"></span>
+    </div>
+    <p class="stage-help" data-show="view=free">Drag to orbit · right-drag to pan · wheel to zoom</p>
+    <div class="busy" id="busy" hidden>
+      <div class="busy-card">
+        <p id="busy-text">Working…</p>
+        <progress id="busy-bar" max="1" value="0"></progress>
+        <button type="button" class="btn" id="busy-cancel">Cancel</button>
+      </div>
+    </div>
+  </main>
+
+  <section class="side" aria-label="Sprite preview and export">
+    <div class="card">
+      <div class="pv-head">
+        <h2>Sprite</h2>
+        <select id="pv-clip" aria-label="Clip to preview"></select>
+      </div>
+      <div class="pv-box" id="pv-box" data-bg="checker"><canvas id="pv-canvas"></canvas></div>
+      <div class="pv-bar">
+        <button type="button" class="icon-btn" id="pv-prev" title="Previous frame ( , )" aria-label="Previous frame">‹</button>
+        <button type="button" class="icon-btn" id="pv-play" title="Play / pause (Space)">❚❚</button>
+        <button type="button" class="icon-btn" id="pv-next" title="Next frame ( . )" aria-label="Next frame">›</button>
+        <input type="range" id="pv-frame" min="0" max="0" value="0" aria-label="Frame">
+        <span class="pv-count" id="pv-count"></span>
+      </div>
+      <div class="pv-bar">
+        <select id="pv-zoom" data-k="zoom" data-num aria-label="Zoom" data-show="!ring">
+          <option value="1">1×</option><option value="2">2×</option><option value="3">3×</option>
+          <option value="4">4×</option><option value="6">6×</option><option value="8">8×</option>
+        </select>
+        <div class="seg seg-3 small" data-k="bg" role="group" aria-label="Background">
+          <button type="button" data-v="checker">Checker</button>
+          <button type="button" data-v="dark">Dark</button>
+          <button type="button" data-v="light">Light</button>
+        </div>
+        <label class="check"><input type="checkbox" data-k="ring"> All</label>
+      </div>
+      <div class="compass-wrap">
+        <div class="compass" id="compass" role="group" aria-label="Direction"></div>
+        <p class="pv-label" id="pv-label"></p>
+      </div>
+      <p class="hint">← → change direction · Space plays · , . step frames</p>
+    </div>
+
+    <div class="card">
+      <h2>Export</h2>
+      <div class="sum" id="sum"></div>
+      <div class="btn-row">
+        <button type="button" class="btn primary" id="zip-btn2">Download .zip</button>
+        <button type="button" class="btn" id="png-btn">PNG sheet</button>
+        <button type="button" class="btn" id="json-btn">JSON</button>
+      </div>
+      <h3>GIF of the clip and direction above</h3>
+      <div class="row-wrap">
+        <select data-k="gifScale" data-num aria-label="GIF size">
+          <option value="1">1×</option><option value="2">2×</option><option value="3">3×</option>
+          <option value="4">4×</option><option value="6">6×</option><option value="8">8×</option>
+        </select>
+        <div class="seg small" data-k="gifBg" role="group" aria-label="GIF background">
+          <button type="button" data-v="transparent">See-through</button>
+          <button type="button" data-v="color">Color</button>
+        </div>
+        <input type="color" data-k="gifColor" data-show="gifBg=color" aria-label="GIF background color">
+        <button type="button" class="btn" id="gif-btn">Download GIF</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="drop" id="drop" hidden>
+  <div class="drop-zone" data-act="open"><b>Open as a new model</b><span>FBX, glTF or GLB, with its textures</span></div>
+  <div class="drop-zone add" data-act="add"><b>Add animations to this model</b><span>Clips from files with the same skeleton</span></div>
+</div>
+
+<script src="js/vendor/three-bundle.js"></script>
+<script src="js/util.js"></script>
+<script src="js/png.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/gif.js"></script>
+<script src="js/loader.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/anim.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/camera.js"></script>
+<script src="js/pixel.js"></script>
+<script src="js/sprite.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/export.js"></script>
+<script src="js/preview.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
