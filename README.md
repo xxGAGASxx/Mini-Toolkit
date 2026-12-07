@@ -99,3 +99,9 @@ All tools open straight from disk in the browser. Most work fully offline; the f
 - **Input:** an FBX or glTF / GLB model with its textures, plus animation-only FBX / glTF files for the same skeleton (Mixamo style). It opens with a built-in robot sample.
 - **Export:** PNG sheets (one per clip, one for everything, or single PNGs) with matching normal-map and shadow sheets, and a JSON of frame positions, pivot, timing and directions, all as one .zip; an animated GIF of one clip in one direction.
 - **Offline:** Works offline. three.js r170 and its loaders are bundled in `3D-2-Sprite/js/vendor/` (see `3D-2-Sprite/js/vendor/README.md`; licenses in `3D-2-Sprite/licenses/`).
+
+### [Game UI Editor](UI-Editor/index.html)
+- Build game UI (buttons, panels, bars, slots, whole HUDs) from shapes and stackable effects: gradients, outlines, glow, shadows, bevel, patterns, noise, dither, masks and blend modes, with snapping, row / column / grid layouts and anchors. 17 themes, from fantasy gold and pixel retro to synthwave and terminal, each with 25 ready-made elements. See [UI-Editor/README.md](UI-Editor/README.md) for details and keyboard shortcuts.
+- **Input:** no file needed; it opens with a sample HUD scene. Reopen a saved .json project, and add images from a file, by dropping them on the artboard or by pasting.
+- **Export:** the whole artboard or the selection as one image, a UI kit (one trimmed file per top-level layer plus kit.json) or a sprite atlas (one packed sheet plus atlas.json), as PNG, WebP or SVG at 1× to 4×; kits and atlases come as a .zip. Projects save as .json.
+- **Offline:** Works offline. Its 10 fonts are bundled in `UI-Editor/fonts/` (SIL Open Font License, in `UI-Editor/fonts/OFL.txt`).

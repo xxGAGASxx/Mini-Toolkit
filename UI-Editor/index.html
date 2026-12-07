@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game UI Editor</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="bar" id="bar">
+  <strong class="brand">Game UI Editor</strong>
+
+  <div class="grp" role="group" aria-label="Add a layer">
+    <button data-act="add:rect" data-icon="rect" title="Rectangle (R)"></button>
+    <button data-act="add:ellipse" data-icon="ellipse" title="Ellipse (O)"></button>
+    <button data-act="add:polygon" data-icon="polygon" title="Polygon"></button>
+    <button data-act="add:star" data-icon="star" title="Star"></button>
+    <button data-act="add:ring" data-icon="ring" title="Ring or arc"></button>
+    <button data-act="add:shape" data-icon="shape" title="Preset shape: arrow, banner, shield and more"></button>
+    <button data-act="add:text" data-icon="text" title="Text (T)"></button>
+    <button data-act="add:image" data-icon="image" title="Image from a file"></button>
+    <button data-act="add:group" data-icon="frame" title="Empty container for layouts"></button>
+  </div>
+
+  <div class="grp" role="group" aria-label="History">
+    <button data-act="undo" data-icon="undo" id="undoBtn" title="Undo (Ctrl+Z)"></button>
+    <button data-act="redo" data-icon="redo" id="redoBtn" title="Redo (Ctrl+Shift+Z)"></button>
+  </div>
+
+  <div class="grp" role="group" aria-label="Arrange">
+    <button data-act="group" data-icon="group" title="Group (Ctrl+G)"></button>
+    <button data-act="ungroup" data-icon="ungroup" title="Ungroup (Ctrl+Shift+G)"></button>
+    <button data-act="front" data-icon="front" title="Bring to front (])"></button>
+    <button data-act="back" data-icon="back" title="Send to back ([)"></button>
+    <button data-act="dup" data-icon="dup" title="Duplicate (Ctrl+D)"></button>
+    <button data-act="del" data-icon="del" title="Delete (Del)"></button>
+  </div>
+
+  <div class="grp" role="group" aria-label="Align and distribute">
+    <button data-act="align:l" data-icon="al" title="Align left"></button>
+    <button data-act="align:c" data-icon="ac" title="Align horizontal centers"></button>
+    <button data-act="align:r" data-icon="ar" title="Align right"></button>
+    <button data-act="align:t" data-icon="at" title="Align top"></button>
+    <button data-act="align:m" data-icon="am" title="Align vertical centers"></button>
+    <button data-act="align:b" data-icon="ab" title="Align bottom"></button>
+    <button data-act="dist:h" data-icon="dh" title="Distribute horizontally (3 or more layers)"></button>
+    <button data-act="dist:v" data-icon="dv" title="Distribute vertically (3 or more layers)"></button>
+  </div>
+
+  <div class="grp" role="group" aria-label="Snapping">
+    <button data-act="snap" data-icon="snap" id="snapBtn" title="Snap to other layers and the artboard"></button>
+    <button data-act="grid" data-icon="grid" id="gridBtn" title="Show the grid and snap to it"></button>
+    <label class="mini-field" title="Grid size in pixels"><span class="sr">Grid size</span><input type="number" id="gridSize" min="1" max="256" value="8"></label>
+  </div>
+
+  <span class="spacer"></span>
+
+  <div class="grp" role="group" aria-label="Project">
+    <button class="txt" data-act="new" title="Start a blank artboard">New</button>
+    <button class="txt" data-act="open" title="Open a saved project (.json)">Open</button>
+    <button class="txt" data-act="save" title="Save the project as a .json file">Save</button>
+  </div>
+  <button class="primary" data-act="export">Export</button>
+
+</header>
+
+<main class="work">
+  <aside class="side" id="left" aria-label="Presets">
+    <h2 class="phead">Presets</h2>
+    <div class="pbody">
+      <div class="row"><label for="theme">Theme</label><select id="theme"></select></div>
+      <button class="wide" id="kitBtn" title="Replaces the artboard. Undo brings the old one back.">Build the whole kit</button>
+      <h3 class="sub">Styles for the selected layers</h3>
+      <div class="styles" id="styles"></div>
+      <h3 class="sub">Elements</h3>
+      <div class="thumbs" id="elements"></div>
+    </div>
+  </aside>
+
+  <section class="stage" id="stage" aria-label="Artboard">
+    <canvas id="view" tabindex="0"></canvas>
+    <div class="drawers only-narrow" role="group" aria-label="Panels">
+      <button class="txt" data-act="panel:left">Presets</button>
+      <button class="txt" data-act="panel:right">Layers and inspector</button>
+    </div>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button data-act="zoom:out" title="Zoom out">&minus;</button>
+      <button data-act="zoom:fit" id="zoomLbl" title="Fit the artboard (Ctrl+0)">100%</button>
+      <button data-act="zoom:in" title="Zoom in">+</button>
+    </div>
+    <p class="hint">Space + drag pans. Ctrl + wheel zooms. Double-click steps inside a group. Hold Alt to ignore snapping.</p>
+  </section>
+
+  <aside class="side" id="right" aria-label="Layers and inspector">
+    <div class="pane" id="layersPane">
+      <h2 class="phead">Layers</h2>
+      <div class="layers" id="layers"></div>
+    </div>
+    <div class="pane" id="inspPane">
+      <h2 class="phead">Inspector <span id="selName"></span></h2>
+      <div class="insp" id="insp"></div>
+    </div>
+  </aside>
+</main>
+
+<dialog id="exportDlg" aria-labelledby="exportTitle">
+  <h2 id="exportTitle">Export</h2>
+  <fieldset>
+    <legend>Mode</legend>
+    <label><input type="radio" name="xmode" id="xm-artboard" value="artboard" checked> <b>Single</b> the whole artboard as one image</label>
+    <label><input type="radio" name="xmode" id="xm-selection" value="selection"> <b>Selection</b> the selected layers, trimmed, as one image</label>
+    <label><input type="radio" name="xmode" id="xm-kit" value="kit"> <b>UI kit</b> one file per top-level layer plus kit.json, zipped</label>
+    <label><input type="radio" name="xmode" id="xm-atlas" value="atlas"> <b>Sprite atlas</b> one packed sheet plus atlas.json, zipped</label>
+  </fieldset>
+  <fieldset>
+    <legend>Type</legend>
+    <label><input type="radio" name="xtype" id="xt-png" value="png" checked> <b>PNG</b> exact pixels, transparent</label>
+    <label><input type="radio" name="xtype" id="xt-webp" value="webp"> <b>WebP</b> smaller files</label>
+    <label><input type="radio" name="xtype" id="xt-svg" value="svg"> <b>SVG</b> vector; dither is left out</label>
+  </fieldset>
+  <div class="xrow">
+    <label for="xscale">Scale</label>
+    <select id="xscale"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option><option value="4">4×</option></select>
+    <label><input type="checkbox" id="xbg"> Include the artboard background</label>
+  </div>
+  <p class="xinfo" id="exportInfo"></p>
+  <div class="actions">
+    <button class="txt" id="exportCancel">Cancel</button>
+    <button class="primary" id="exportGo">Export</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="imgFile" accept="image/*" multiple hidden>
+<input type="file" id="projFile" accept=".json,application/json" hidden>
+
+<script src="render.js"></script>
+<script src="presets.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
