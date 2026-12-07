@@ -24,7 +24,7 @@ const DEF = {
   kind: 'arrow', amt: .5, flip: false,                        // preset shape
   text: 'Text', font: 'Barlow Semi Condensed', size: 24, weight: 700, italic: false, align: 'center', spacing: 0, lineH: 1.2,
   fill: { ...PAINT },
-  outline: { on: false, width: 2, align: 'inside', paint: { ...PAINT, color: '#14161d' } },
+  outline: { on: false, width: 2, align: 'inside', dash: false, dashLen: 8, dashGap: 6, paint: { ...PAINT, color: '#14161d' } },
   shadow: { on: false, color: '#00000080', x: 0, y: 4, blur: 10 },
   inShadow: { on: false, color: '#00000080', x: 0, y: 2, blur: 6 },
   glow: { on: false, color: '#ffffffb0', size: 14, strength: 1 },
@@ -195,6 +195,9 @@ const PATTERNS = {
   bricks: (T, t) => { const k = Math.max(.5, T * t * .2), h = T / 2; return { d: `M0 0H${T}V${k}H0ZM0 ${h}H${T}V${h + k}H0ZM0 0H${k}V${h}H0ZM${h} ${h}H${h + k}V${T}H${h}Z` }; },
   triangles: T => ({ d: `M0 ${T}L${T / 2} 0L${T} ${T}Z` }),
 };
+
+/* An outline's dash pattern [dash, gap]. A zero-length dash would draw nothing, so it has a floor. */
+const dashOf = o => [Math.max(.5, +o.dashLen || 0), Math.max(0, +o.dashGap || 0)];
 
 function gradLine(angle, w, h) {                               // 0 = left to right, 90 = top to bottom
   const c = Math.cos(angle * D2R), s = Math.sin(angle * D2R), L = (Math.abs(w * c) + Math.abs(h * s)) / 2;
@@ -412,6 +415,7 @@ function renderSelf(n, S, env) {
     const O = layer();                                         // the outline band as an alpha mask
     O.strokeStyle = '#000'; O.lineJoin = isText ? 'round' : 'miter'; O.miterLimit = 2;
     O.lineWidth = o.align === 'center' ? o.width : o.width * 2;
+    if (o.dash) O.setLineDash(dashOf(o));                     // in node units: the transform scales it
     isText ? drawText(O, n, true) : O.stroke(path);
     if (o.align === 'inside') blit(O, F.canvas, 'destination-in');
     if (o.align === 'outside') blit(O, F.canvas, 'destination-out');
@@ -605,7 +609,8 @@ function svgDoc(nodes, R, o = {}) {                            // o: { scale, bg
         defs.push(`<mask id="${m}" maskUnits="userSpaceOnUse" ${B}><rect ${B} fill="#fff"/><use href="#${s}" fill="#000"/></mask>`);
         extra = ` mask="url(#${m})"`;
       }
-      body += use(`fill="none" ${paint(ol.paint, n, 'stroke')} stroke-width="${f2(ol.align === 'center' ? ol.width : ol.width * 2)}" stroke-linejoin="${isText ? 'round' : 'miter'}" stroke-miterlimit="2"${extra}`);
+      const dash = ol.dash ? ` stroke-dasharray="${dashOf(ol).map(f2).join(' ')}"` : '';
+      body += use(`fill="none" ${paint(ol.paint, n, 'stroke')} stroke-width="${f2(ol.align === 'center' ? ol.width : ol.width * 2)}" stroke-linejoin="${isText ? 'round' : 'miter'}" stroke-miterlimit="2"${dash}${extra}`);
     }
 
     let fo = '';

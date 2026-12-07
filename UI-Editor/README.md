@@ -40,7 +40,7 @@ Any layer can hold children. Grouping wraps the selection in an empty parent.
 - **Shapes**: rectangle (round, chamfer or notch corners, per corner), ellipse, polygon, star, ring / arc / pie,
   15 preset shapes (arrow, chevron, banner, shield, bubble, tag, bolt, check and more), text
 - **Gradient**: linear, radial and conic, any number of stops with alpha, on fills and on outlines
-- **Outline**: inside, center or outside, solid, gradient or image
+- **Outline**: inside, center or outside, solid, gradient or image, optionally dashed (dash length and gap)
 - **Glow** and **inner glow**, **shadow** and **inner shadow**
 - **Blur**: blurs a layer together with its children
 - **Pattern**: stripes, dots, checker, grid, diamonds, plus, zigzag, waves, bricks, triangles
