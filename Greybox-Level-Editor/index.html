@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greybox Level Editor</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="fail" hidden></div>
+<div id="app">
+  <header id="bar">
+    <div class="brand"><i aria-hidden="true"></i><input id="lvl-name" type="text" aria-label="Level name" maxlength="80" spellcheck="false"></div>
+    <button class="tog" id="tg-lib" aria-pressed="true" title="Show or hide the library">Library</button>
+    <div class="seg" id="tools" role="group" aria-label="Transform tool">
+      <button data-tool="select" title="Select only (Q)">Select</button>
+      <button data-tool="translate" title="Move (tap W)">Move</button>
+      <button data-tool="rotate" title="Rotate (E)">Rotate</button>
+      <button data-tool="scale" title="Scale (R)">Scale</button>
+    </div>
+    <div class="seg" id="space" role="group" aria-label="Gizmo axes">
+      <button data-space="world" title="Gizmo follows world axes">World</button>
+      <button data-space="local" title="Gizmo follows the object's own axes">Local</button>
+    </div>
+    <div class="grp">
+      <button class="tog" id="tg-snap" title="Snap to grid and angle (G)">Snap</button>
+      <label class="lab" for="grid-size">Grid
+        <select id="grid-size"><option value="0.25">0.25 m</option><option value="0.5">0.5 m</option><option value="1">1 m</option><option value="2">2 m</option><option value="4">4 m</option></select>
+      </label>
+      <select id="angle-size" aria-label="Rotation snap angle" title="Rotation snap angle"><option value="5">5°</option><option value="15">15°</option><option value="45">45°</option><option value="90">90°</option></select>
+    </div>
+    <div class="grp">
+      <label class="lab" for="cam-speed" title="How fast holding W A S D moves the camera: 1 is normal, 2 twice as fast. Drag sideways or type.">Cam speed
+        <input class="num" id="cam-speed" type="number" min="0.1" max="10" step="0.1" value="1">
+      </label>
+    </div>
+    <div class="grp">
+      <button class="btn" id="btn-undo" title="Undo (Ctrl+Z)">Undo</button>
+      <button class="btn" id="btn-redo" title="Redo (Ctrl+Shift+Z)">Redo</button>
+    </div>
+    <div class="grp push">
+      <button class="btn" id="btn-new" title="Start an empty level">New</button>
+      <button class="btn" id="btn-sample" title="Load the example level">Example</button>
+      <button class="btn" id="btn-io" title="Save or open the level as a .json file">Import / Export</button>
+      <button class="btn" id="btn-shot" title="Save the viewport and legend as a PNG">Save PNG</button>
+      <button class="tog" id="tg-side" aria-pressed="true" title="Show or hide the scene list and inspector">Inspector</button>
+    </div>
+  </header>
+
+  <aside id="lib" aria-label="Library"><div id="lib-list"></div></aside>
+
+  <main id="view">
+    <canvas id="c" tabindex="0" aria-label="3D viewport"></canvas>
+    <section id="legend" aria-label="Map legend"></section>
+    <button class="btn" id="legend-show" hidden title="Show the map legend (L)">Legend</button>
+    <div id="viewbar">
+      <div class="seg" id="views" role="group" aria-label="Camera">
+        <button data-view="persp" title="Perspective camera (T)">3D</button>
+        <button data-view="top" title="Top-down map camera (T)">Top</button>
+      </div>
+      <div class="grp" id="flags" role="group" aria-label="Show">
+        <button class="tog" data-flag="grid" title="Ground grid">Grid</button>
+        <button class="tog" data-flag="markers" title="Markers, paths and sightlines">Markers</button>
+        <button class="tog" data-flag="xray" title="Draw markers on top of geometry">On top</button>
+        <button class="tog" data-flag="legend" title="Map legend">Legend</button>
+        <button class="tog" data-flag="shadows" title="Light shadows">Shadows</button>
+      </div>
+    </div>
+    <div id="hint" hidden><span id="hint-text"></span><button class="btn" id="hint-ok">Finish</button><button class="btn" id="hint-cancel">Cancel</button></div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <aside id="side" aria-label="Scene and inspector">
+    <section id="outliner-wrap"><h2 class="ph">Scene <span id="count"></span></h2><div id="outliner"></div></section>
+    <section id="insp-wrap"><h2 class="ph">Inspector</h2><div id="insp"></div></section>
+  </aside>
+
+  <footer id="status"><span id="st-hint"></span><span id="st-size"></span><span id="st-cursor"></span></footer>
+</div>
+
+<div id="dlg" class="overlay" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+    <h3 id="dlg-title">Import / Export level</h3>
+    <p>This is the whole level as JSON. Save it as a .json file or copy it; to load a level, open a .json file, drop one on the page, or paste it here.</p>
+    <textarea id="io-text" spellcheck="false" aria-label="Level JSON"></textarea>
+    <div id="io-msg" role="status"></div>
+    <div class="acts">
+      <input type="file" id="io-file" accept=".json,application/json" hidden>
+      <button class="btn" id="io-pick">Open file…</button>
+      <button class="btn" id="io-load">Load this JSON</button>
+      <button class="btn" id="io-copy">Copy JSON</button>
+      <button class="btn" id="io-save">Save .json</button>
+      <button class="btn" id="io-close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- three.js r147 and its classic (non-module) controls, bundled so the page works offline from disk -->
+<script src="js/vendor/three.min.js"></script>
+<script src="js/vendor/OrbitControls.js"></script>
+<script src="js/vendor/TransformControls.js"></script>
+<!-- the editor: classic scripts that share one global scope, loaded in this order -->
+<script src="js/core.js"></script>
+<script src="js/types.js"></script>
+<script src="js/types-more.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/boot.js"></script>
+</body>
+</html>
