@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gradient Atlas</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <h1>Gradient Atlas</h1>
+    </div>
+    <div class="doc">
+      <span id="file-name" class="doc-name"></span>
+      <span id="stats" class="mono doc-stats"></span>
+    </div>
+    <div class="actions">
+      <button id="btn-undo" class="btn ghost" type="button" title="Undo (Ctrl+Z)" disabled>Undo</button>
+      <button id="btn-redo" class="btn ghost" type="button" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
+      <span class="sep" aria-hidden="true"></span>
+      <button id="btn-sample" class="btn ghost" type="button">Load sample</button>
+      <button id="btn-save" class="btn" type="button" title="Save the model, atlas and groups as one project file">Save project</button>
+      <button id="btn-open" class="btn primary" type="button" title="Open a model or a saved project">Open</button>
+      <input id="file-input" type="file" multiple hidden>
+    </div>
+  </header>
+
+  <section class="panel groups" aria-label="Face groups">
+    <div class="panel-head">
+      <h2>Groups</h2>
+      <span id="group-count" class="mono"></span>
+    </div>
+    <div class="field">
+      <span class="label" id="mode-label">Split by</span>
+      <div class="seg" id="mode-seg" role="group" aria-labelledby="mode-label">
+        <button type="button" data-mode="material">Material</button>
+        <button type="button" data-mode="object">Object</button>
+        <button type="button" data-mode="island">Island</button>
+        <button type="button" data-mode="angle">Angle</button>
+      </div>
+    </div>
+    <div class="field inline" id="angle-field" hidden>
+      <label class="label" for="angle">Max angle</label>
+      <input id="angle" type="range" min="1" max="90" step="1" value="30">
+      <output id="angle-out" class="mono" for="angle">30°</output>
+    </div>
+    <div class="row">
+      <button id="btn-all" class="btn small ghost" type="button">Select all</button>
+      <button id="btn-merge" class="btn small" type="button" disabled>Merge selected</button>
+    </div>
+    <div id="group-list" class="group-list"></div>
+    <p id="group-more" class="note" hidden></p>
+  </section>
+
+  <main class="stage" id="stage">
+    <div id="viewport" class="viewport"></div>
+    <div class="stage-tools">
+      <div class="seg" id="shade-seg" role="group" aria-label="Preview shading">
+        <button type="button" data-lit="1" aria-pressed="true">Lit</button>
+        <button type="button" data-lit="0" aria-pressed="false">Unlit</button>
+      </div>
+      <button id="btn-frame" class="btn small" type="button" title="Frame the model (F)">Frame</button>
+      <button id="btn-axes" class="btn small toggle" type="button" aria-pressed="true" title="Show the axis gizmo and the gradient direction of the selection">Axes</button>
+    </div>
+    <p class="hint">Drag to orbit, scroll to zoom. Click a part to select its group. Shift-click adds to the selection. Click an end of the axis gizmo to look along that axis.</p>
+    <div id="placing" class="placing" role="status" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <div id="drop" class="drop" hidden><span>Drop a model (.glb, .gltf, .fbx, .obj) or a saved project</span></div>
+  </main>
+
+  <section class="panel inspector" aria-label="Atlas, gradient and mapping">
+    <div class="block">
+      <div class="panel-head">
+        <h2>Palette</h2>
+        <span id="palette-name" class="sel-name"></span>
+      </div>
+      <div class="row">
+        <button id="btn-import-palette" class="btn small" type="button">Import palette or image</button>
+        <input id="palette-input" type="file" hidden>
+        <button id="btn-palette-clear" class="btn small ghost" type="button" hidden>Clear</button>
+      </div>
+      <p id="palette-note" class="note">Load a palette file (.hex, .gpl, .pal, .ase, Paint.NET .txt) or a reference image, then add its colors to the atlas as new gradients.</p>
+      <div id="palette-image-wrap" class="mapping" hidden>
+        <canvas id="palette-image" class="palette-image" title="Click the image to pick a color from it"></canvas>
+        <div class="field inline">
+          <label class="label" for="palette-count">Extract</label>
+          <select id="palette-count" class="compact">
+            <option>4</option><option>6</option><option selected>8</option><option>12</option><option>16</option><option>24</option>
+          </select>
+          <span class="label">colors</span>
+        </div>
+        <p class="note">Click the image to pick more colors from it.</p>
+      </div>
+      <div id="palette-tray" class="palette-tray" role="group" aria-label="Imported colors"></div>
+      <div id="palette-actions" class="mapping" hidden>
+        <div class="field inline">
+          <span class="label" id="palette-style-label">Add as</span>
+          <div class="seg" id="palette-style-seg" role="group" aria-labelledby="palette-style-label">
+            <button type="button" data-style="gradient" aria-pressed="true">Gradients</button>
+            <button type="button" data-style="flat" aria-pressed="false">Flat colors</button>
+          </div>
+        </div>
+        <div class="row">
+          <button id="btn-palette-add" class="btn small" type="button">Add to the atlas</button>
+          <button id="btn-palette-toggle" class="btn small ghost" type="button">Select none</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="panel-head">
+        <h2>Atlas</h2>
+        <span id="atlas-meta" class="mono"></span>
+      </div>
+      <div id="atlas-frame" class="atlas-frame"></div>
+      <div class="cell-actions">
+        <button id="btn-add-linear" class="btn small" type="button" aria-label="Add a linear gradient">+ Linear</button>
+        <button id="btn-add-radial" class="btn small" type="button" aria-label="Add a radial gradient">+ Radial</button>
+        <button id="btn-add-square" class="btn small" type="button" aria-label="Add a square gradient">+ Square</button>
+        <button id="btn-remove-cell" class="btn small ghost" type="button" title="Remove the gradient being edited">Remove</button>
+        <button id="btn-clear-atlas" class="btn small ghost" type="button" title="Remove every gradient and leave all groups unpainted. Columns and rows stay.">Clear</button>
+      </div>
+      <p class="note">Click a gradient to edit it. With groups selected, the click also paints them with it.</p>
+      <p id="unpainted-note" class="note" hidden></p>
+      <div class="grid3">
+        <div class="field">
+          <label class="label" for="atlas-cols">Columns</label>
+          <select id="atlas-cols">
+            <option>1</option><option>2</option><option>4</option><option>8</option><option>16</option><option>32</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="atlas-rows">Rows</label>
+          <select id="atlas-rows">
+            <option>1</option><option>2</option><option>4</option><option>8</option><option>16</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="atlas-size">Size</label>
+          <select id="atlas-size">
+            <option value="64">64 px</option>
+            <option value="128">128 px</option>
+            <option value="256">256 px</option>
+            <option value="512">512 px</option>
+            <option value="1024">1024 px</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="atlas-inset">Padding</label>
+          <select id="atlas-inset">
+            <option value="0.5">½ px</option>
+            <option value="1">1 px</option>
+            <option value="2">2 px</option>
+            <option value="4">4 px</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="atlas-space">Blend in</label>
+          <select id="atlas-space">
+            <option value="oklab">OKLab</option>
+            <option value="linear">Linear</option>
+            <option value="srgb">sRGB</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="atlas-filter">Filter</label>
+          <select id="atlas-filter" title="How the texture is sampled in the preview and in the exported GLB">
+            <option value="linear">Smooth</option>
+            <option value="nearest">Pixel</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="panel-head">
+        <h2>Gradient</h2>
+        <span id="cell-usage" class="sel-name"></span>
+      </div>
+      <div id="gradient-body" class="mapping">
+        <div class="field inline">
+          <span class="label" id="kind-label">Fill</span>
+          <div class="seg" id="kind-seg" role="group" aria-labelledby="kind-label">
+            <button type="button" data-kind="linear">Linear</button>
+            <button type="button" data-kind="radial">Radial</button>
+            <button type="button" data-kind="square">Square</button>
+          </div>
+        </div>
+        <div id="gradient-editor" class="editor">
+          <canvas id="gradient-bar" class="gradient-bar" width="88" height="320" aria-hidden="true"></canvas>
+          <div class="stops">
+            <div class="stop">
+              <label class="label" for="c-top" id="l-top">Top</label>
+              <input id="c-top" type="color" value="#ffffff">
+              <input id="h-top" class="hex mono" type="text" spellcheck="false" maxlength="7" aria-labelledby="l-top">
+            </div>
+            <div class="stop">
+              <label class="label check" for="mid-on"><input id="mid-on" type="checkbox"> Middle</label>
+              <input id="c-mid" type="color" value="#808080" aria-label="Middle color" disabled>
+              <input id="mid-pos" type="range" min="5" max="95" step="1" value="50" aria-label="Middle stop position" disabled>
+            </div>
+            <div class="stop">
+              <label class="label" for="c-bottom" id="l-bottom">Bottom</label>
+              <input id="c-bottom" type="color" value="#000000">
+              <input id="h-bottom" class="hex mono" type="text" spellcheck="false" maxlength="7" aria-labelledby="l-bottom">
+            </div>
+            <div class="row">
+              <button id="btn-swap" class="btn small" type="button">Swap ends</button>
+              <button id="btn-flat" class="btn small ghost" type="button">Make flat</button>
+            </div>
+          </div>
+        </div>
+        <div class="field inline">
+          <label class="label" for="cell-steps">Steps</label>
+          <select id="cell-steps" class="compact">
+            <option value="0">Smooth</option>
+            <option>2</option><option>3</option><option>4</option><option>5</option><option>6</option>
+            <option>8</option><option>12</option><option>16</option><option>24</option><option>32</option>
+          </select>
+        </div>
+        <div class="field inline">
+          <span class="label" id="dither-label">Dither</span>
+          <div class="seg" id="dither-seg" role="group" aria-labelledby="dither-label">
+            <button type="button" data-dither="none">Off</button>
+            <button type="button" data-dither="ordered">Pattern</button>
+            <button type="button" data-dither="noise">Noise</button>
+          </div>
+        </div>
+        <div class="slider" id="amount-row">
+          <label class="label" for="cell-amount">Amount</label>
+          <input id="cell-amount" type="range" min="0" max="100" step="1" value="0">
+          <output id="cell-amount-out" class="mono" for="cell-amount">0%</output>
+        </div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="panel-head">
+        <h2>Adjust colors</h2>
+        <span id="adjust-count" class="sel-name"></span>
+      </div>
+      <div class="field inline">
+        <span class="label" id="adjust-label">Apply to</span>
+        <div class="seg" id="adjust-seg" role="group" aria-labelledby="adjust-label">
+          <button type="button" data-scope="selected" aria-pressed="true">Selected</button>
+          <button type="button" data-scope="all" aria-pressed="false">Whole atlas</button>
+        </div>
+      </div>
+      <div class="slider">
+        <label class="label" for="adj-hue">Hue</label>
+        <input id="adj-hue" type="range" min="-180" max="180" step="1" value="0">
+        <output id="adj-hue-out" class="mono" for="adj-hue">0°</output>
+      </div>
+      <div class="slider">
+        <label class="label" for="adj-sat">Saturation</label>
+        <input id="adj-sat" type="range" min="-100" max="100" step="1" value="0">
+        <output id="adj-sat-out" class="mono" for="adj-sat">0%</output>
+      </div>
+      <div class="slider">
+        <label class="label" for="adj-light">Brightness</label>
+        <input id="adj-light" type="range" min="-100" max="100" step="1" value="0">
+        <output id="adj-light-out" class="mono" for="adj-light">0%</output>
+      </div>
+      <div class="row">
+        <button id="btn-adjust-apply" class="btn small" type="button" title="Keep these colors and set the sliders back to zero" disabled>Apply</button>
+        <button id="btn-adjust-reset" class="btn small ghost" type="button" title="Go back to the colors from before the sliders moved" disabled>Reset</button>
+      </div>
+      <p class="note">Shift-click gradients in the atlas to select several.</p>
+    </div>
+
+    <div class="block">
+      <div class="panel-head">
+        <h2>Mapping</h2>
+        <span id="selection-name" class="sel-name"></span>
+      </div>
+      <p id="no-selection" class="note">Select a group in the list, or click a part of the model, to place it inside its gradient.</p>
+      <div id="mapping" class="mapping" hidden>
+        <div class="field inline">
+          <span class="label" id="axis-label">Runs along</span>
+          <div class="seg" id="axis-seg" role="group" aria-labelledby="axis-label">
+            <button type="button" data-axis="x">X</button>
+            <button type="button" data-axis="y">Y</button>
+            <button type="button" data-axis="z">Z</button>
+          </div>
+          <label class="check" for="flip" id="flip-wrap"><input id="flip" type="checkbox"> Reverse</label>
+        </div>
+        <div class="field inline">
+          <span class="label" id="range-label">Fit to</span>
+          <div class="seg" id="range-seg" role="group" aria-labelledby="range-label">
+            <button type="button" data-range="group">Group</button>
+            <button type="button" data-range="island">Each part</button>
+            <button type="button" data-range="model">Model</button>
+          </div>
+        </div>
+        <div class="slider">
+          <label class="label" for="map-scale">Scale</label>
+          <input id="map-scale" type="range" min="0" max="200" step="1" value="100">
+          <output id="map-scale-out" class="mono" for="map-scale">100%</output>
+        </div>
+        <div class="slider">
+          <label class="label" for="map-offset" id="l-offset">Offset</label>
+          <input id="map-offset" type="range" min="-100" max="100" step="1" value="0">
+          <output id="map-offset-out" class="mono" for="map-offset">0%</output>
+        </div>
+        <div class="slider" id="offset2-row" hidden>
+          <label class="label" for="map-offset2">Offset V</label>
+          <input id="map-offset2" type="range" min="-100" max="100" step="1" value="0">
+          <output id="map-offset2-out" class="mono" for="map-offset2">0%</output>
+        </div>
+        <div class="row">
+          <button id="btn-reset-map" class="btn small ghost" type="button">Reset scale and offset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="panel-head">
+        <h2>Decals</h2>
+        <span id="decal-count" class="mono"></span>
+      </div>
+      <div class="row">
+        <button id="btn-add-decal" class="btn small" type="button">Add image</button>
+        <input id="decal-input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
+        <button id="btn-move-decal" class="btn small toggle" type="button" aria-pressed="false" title="Then click the model where the decal should go" disabled>Move</button>
+        <button id="btn-remove-decal" class="btn small ghost" type="button" disabled>Remove</button>
+      </div>
+      <p id="decal-note" class="note">Transparent images laid over the gradients, such as lettering or logos. They get their own texture and material, separate from the atlas.</p>
+      <div id="decal-list" class="decal-list"></div>
+      <div id="decal-controls" class="mapping" hidden>
+        <div class="slider">
+          <label class="label" for="decal-size">Size</label>
+          <input id="decal-size" type="range" min="1" max="100" step="0.5" value="18">
+          <output id="decal-size-out" class="mono" for="decal-size">18%</output>
+        </div>
+        <div class="slider">
+          <label class="label" for="decal-rotation">Turn</label>
+          <input id="decal-rotation" type="range" min="-180" max="180" step="1" value="0">
+          <output id="decal-rotation-out" class="mono" for="decal-rotation">0°</output>
+        </div>
+        <div class="slider">
+          <label class="label" for="decal-opacity">Opacity</label>
+          <input id="decal-opacity" type="range" min="0" max="100" step="1" value="100">
+          <output id="decal-opacity-out" class="mono" for="decal-opacity">100%</output>
+        </div>
+        <div class="field inline">
+          <label class="label" for="decal-tint">Tint</label>
+          <input id="decal-tint" type="color" value="#ffffff">
+          <button id="btn-decal-untint" class="btn small ghost" type="button">No tint</button>
+          <label class="check" for="decal-spread" title="Project the decal onto every object it reaches, not only the one it was placed on"><input id="decal-spread" type="checkbox"> Across objects</label>
+        </div>
+        <p class="note">Drag the selected decal on the model to move it.</p>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="panel-head">
+        <h2>Ambient occlusion</h2>
+        <span id="ao-status" class="sel-name">Off</span>
+      </div>
+      <label class="check" for="ao-on"><input id="ao-on" type="checkbox"> Bake an AO map</label>
+      <div id="ao-controls" class="mapping" hidden>
+        <div id="ao-frame" class="atlas-frame ao-frame" title="The baked AO map"></div>
+        <div class="slider">
+          <label class="label" for="ao-strength">Strength</label>
+          <input id="ao-strength" type="range" min="0" max="100" step="1" value="100">
+          <output id="ao-strength-out" class="mono" for="ao-strength">100%</output>
+        </div>
+        <div class="slider">
+          <label class="label" for="ao-distance" title="How far rays reach, as a share of the model's size">Reach</label>
+          <input id="ao-distance" type="range" min="2" max="100" step="1" value="25">
+          <output id="ao-distance-out" class="mono" for="ao-distance">25%</output>
+        </div>
+        <div class="field inline">
+          <label class="label" for="ao-size">Map</label>
+          <select id="ao-size" class="compact">
+            <option value="128">128 px</option>
+            <option value="256">256 px</option>
+            <option value="512">512 px</option>
+            <option value="1024">1024 px</option>
+          </select>
+          <label class="label" for="ao-samples">Rays</label>
+          <select id="ao-samples" class="compact">
+            <option>16</option><option>32</option><option>64</option><option>128</option>
+          </select>
+        </div>
+        <div class="field inline">
+          <label class="check" for="ao-ground" title="The floor under the model also casts occlusion"><input id="ao-ground" type="checkbox"> Floor</label>
+          <label class="check" for="ao-per-object" title="Each object is shaded only by itself. Use it for parts that move, such as wheels."><input id="ao-per-object" type="checkbox"> Each object alone</label>
+        </div>
+        <p class="note">A separate greyscale texture on its own UV set (UV2), so the gradient atlas stays as it is. In GLB it is the material's occlusion texture.</p>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="panel-head"><h2>Export</h2></div>
+      <div class="export-row">
+        <button id="btn-glb" class="btn primary" type="button">GLB</button>
+        <button id="btn-fbx" class="btn" type="button">FBX</button>
+        <button id="btn-png" class="btn" type="button">Atlas PNG</button>
+        <button id="btn-ao-png" class="btn" type="button" hidden>AO PNG</button>
+        <button id="btn-decal-png" class="btn" type="button" hidden>Decals PNG</button>
+      </div>
+      <p id="export-note" class="note"></p>
+    </div>
+  </section>
+</div>
+<script src="js/vendor/three-bundle.js"></script>
+<script src="js/gradient.js"></script>
+<script src="js/history.js"></script>
+<script src="js/model.js"></script>
+<script src="js/grouping.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/ao.js"></script>
+<script src="js/decals.js"></script>
+<script src="js/palette.js"></script>
+<script src="js/project.js"></script>
+<script src="js/persist.js"></script>
+<script src="js/loaders.js"></script>
+<script src="js/viewport.js"></script>
+<script src="js/exporters.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

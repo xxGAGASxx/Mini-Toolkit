@@ -105,3 +105,9 @@ All tools open straight from disk in the browser. Most work fully offline; the f
 - **Input:** no file needed; it opens with a sample HUD scene. Reopen a saved .json project, and add images from a file, by dropping them on the artboard or by pasting.
 - **Export:** the whole artboard or the selection as one image, a UI kit (one trimmed file per top-level layer plus kit.json) or a sprite atlas (one packed sheet plus atlas.json), as PNG, WebP or SVG at 1× to 4×; kits and atlases come as a .zip. Projects save as .json.
 - **Offline:** Works offline. Its 10 fonts are bundled in `UI-Editor/fonts/` (SIL Open Font License, in `UI-Editor/fonts/OFL.txt`).
+
+### [Gradient Atlas](UV-Gradient-Palette/index.html)
+- Gradient-atlas texturing for low-poly models: splits a mesh into face groups, gives each group a linear, radial or square gradient (with steps and dithering) from one small atlas texture you manage by hand, and writes UVs that map every group onto its gradient. Also palette import, hue / saturation / brightness adjustment, decals and an ambient occlusion bake. See [UV-Gradient-Palette/README.md](UV-Gradient-Palette/README.md) for details.
+- **Input:** a GLB, glTF (with its .bin), FBX or OBJ (with an optional .mtl) model, or a saved .gradient-atlas.json project; it opens with a sample truck. Palettes from .hex, .gpl, .pal, .ase or Paint.NET .txt files or a reference image; PNG, JPG, WebP or SVG images for decals.
+- **Export:** GLB with the atlas (and AO and decal textures) embedded, FBX with its textures as a .zip, and the atlas, AO and decal textures as PNG. Projects save as .json.
+- **Offline:** Works offline. three.js r170 and its addons are bundled in `UV-Gradient-Palette/js/vendor/` (see `UV-Gradient-Palette/js/vendor/README.md`; licenses in `UV-Gradient-Palette/licenses/`), and its two fonts are in `UV-Gradient-Palette/fonts/` (SIL Open Font License).
