@@ -1,5 +1,5 @@
 /* HUDsmith presets
-   Seventeen themes, each a handful of style fragments, crossed with 25 element builders.
+   Twenty-one themes, each a handful of style fragments, crossed with 29 element builders and 3 screens.
    A builder returns a partial node tree; mk() in render.js fills in the rest. */
 'use strict';
 
@@ -239,13 +239,89 @@ const THEMES = [
     bar2: { fill: '#3a7ae8', pattern: { type: 'stripes', angle: 45, size: 8, thick: .5, color: '#ffffff40' } },
     knob: { fill: '#ffffff', outline: { width: 2.5, align: 'inside', paint: '#1f2a44' } },
   },
+  {
+    id: 'arcane', name: 'Arcane',
+    bg: '#150b26', font: 'Cinzel', weight: 700, fs: .92, r: 14, corner: 'notch', pill: false,
+    ink: '#f1e6ff', hudInk: '#f1e6ff', label: '#fff4d4', label2: '#f0d79a', accent: '#f3c969', alert: '#ff4f7b', onAccent: '#2a1240',
+    labelFx: { shadow: { x: 0, y: 1, blur: 4, color: '#2a0a52' } },
+    title: { fill: lin(90, '#fffbe8', '#f3c969', '#b57a24'), outline: { width: 2, align: 'outside', paint: '#2a0f4a' }, shadow: { on: false }, glow: { color: '#c04bffbb', size: 22, strength: 1 } },
+    btn: { fill: lin(90, '#9a5cf0', '#6427c4', '#3f1488'), outline: { width: 2, align: 'inside', paint: lin(90, '#ffeeb8', '#b9832f') }, inGlow: { color: '#ff8af59c', size: 14, strength: 1 }, glow: { color: '#a04bff73', size: 16, strength: 1 } },
+    btn2: { fill: lin(90, '#33195c', '#1d0c38'), outline: { width: 1.5, align: 'inside', paint: lin(90, '#d9b25f', '#7a5620') }, inGlow: { color: '#a04bff59', size: 12, strength: 1 } },
+    panel: { fill: { type: 'radial', cx: .5, cy: .3, scale: 1.4, stops: [[0, '#341a60f5'], [1, '#160a2cf5']] }, outline: { width: 2, align: 'inside', paint: lin(90, '#ffe9a8', '#9a6c26', '#f3c969') }, inGlow: { color: '#d04bff4d', size: 30, strength: 1 }, pattern: { type: 'diamonds', size: 26, thick: .12, angle: 0, color: '#f3c9692e' }, shadow: { x: 0, y: 10, blur: 26, color: '#000000a6' } },
+    inset: { fill: '#0e061c', outline: { width: 1, align: 'inside', paint: '#6f4ba8' }, inShadow: { x: 0, y: 2, blur: 8, color: '#000000cc' } },
+    bar: { fill: lin(0, '#8a2cff', '#e04bff', '#ffb3f5'), inGlow: { color: '#ffffff4d', size: 5, strength: 1 } },
+    bar2: { fill: lin(0, '#2c6bff', '#6fe3ff'), inGlow: { color: '#ffffff4d', size: 5, strength: 1 } },
+    knob: { fill: lin(90, '#fff6dc', '#e0aa48'), outline: { width: 1.5, align: 'inside', paint: '#7a5620' }, glow: { color: '#e04bff', size: 10, strength: 1.2 } },
+  },
+  {
+    id: 'farm', name: 'Cozy farm',
+    bg: '#a5d67c', font: 'Fredoka', weight: 700, r: 16,
+    ink: '#5b3618', hudInk: '#44290f', label: '#ffffff', label2: '#fff3d2', accent: '#f08a24', alert: '#e2503a', onAccent: '#ffffff',
+    labelFx: { outline: { width: 2, align: 'outside', paint: '#33681f' } }, label2Fx: { outline: { width: 2, align: 'outside', paint: '#6b3d1a' } },
+    title: { fill: lin(90, '#fffbe0', '#ffd65c'), outline: { width: 5, align: 'outside', paint: '#6b3d1a' }, shadow: { x: 0, y: 6, blur: 0, color: '#4a280f' } },
+    btn: { fill: lin(90, '#9ede5c', '#62b53a'), outline: { width: 3, align: 'inside', paint: '#33681f' }, inShadow: { x: 0, y: -5, blur: 0, color: '#33681f66' }, shadow: { x: 0, y: 4, blur: 0, color: '#33681f80' } },
+    btn2: { fill: lin(90, '#cf9658', '#ad7038'), outline: { width: 3, align: 'inside', paint: '#6b3d1a' }, pattern: { type: 'stripes', angle: 90, size: 13, thick: .12, color: '#6b3d1a59' }, inShadow: { x: 0, y: -4, blur: 0, color: '#6b3d1a59' }, shadow: { x: 0, y: 4, blur: 0, color: '#4a280f80' } },
+    panel: { fill: lin(90, '#fff6dc', '#f8e5b9'), outline: { width: 7, align: 'inside', paint: lin(90, '#c98d50', '#935a2b') }, noise: { amount: .1, scale: 2 }, shadow: { x: 0, y: 6, blur: 0, color: '#5f3716' } },
+    inset: { fill: '#ecd19a', outline: { width: 2, align: 'inside', paint: '#b98a55' }, inShadow: { x: 0, y: 3, blur: 0, color: '#b98a5566' } },
+    bar: { fill: lin(90, '#ff8f6b', '#e2503a'), inShadow: { x: 0, y: -3, blur: 0, color: '#9c2a1a59' } },
+    bar2: { fill: lin(90, '#ffd65c', '#f0a424'), inShadow: { x: 0, y: -2, blur: 0, color: '#9c5a0a59' } },
+    knob: { fill: lin(90, '#ffffff', '#ffeec6'), outline: { width: 3, align: 'inside', paint: '#935a2b' }, shadow: { x: 0, y: 2, blur: 0, color: '#5f371680' } },
+  },
+  {
+    id: 'blueprint', name: 'Blueprint',
+    bg: '#1f55a8', font: 'Rajdhani', weight: 700, upper: true, r: 4, pill: false,
+    ink: '#eef5ff', hudInk: '#eef5ff', label: '#174489', label2: '#eef5ff', accent: '#ffd45c', alert: '#ff7a66', onAccent: '#174489',
+    title: { fill: '#1f55a8', outline: { width: 2, align: 'outside', paint: '#eef5ff' }, shadow: { on: false } },
+    btn: { fill: '#eef5ff' },
+    btn2: { fill: '#eef5ff14', outline: { width: 2, align: 'inside', paint: '#eef5ff', dash: true, dashLen: 8, dashGap: 5 } },
+    panel: { fill: '#1a4b97', outline: { width: 2, align: 'inside', paint: '#eef5ff', dash: true, dashLen: 12, dashGap: 6 }, pattern: { type: 'grid', size: 16, thick: .25, angle: 0, color: '#eef5ff24' } },
+    inset: { fill: '#143d7d', outline: { width: 1, align: 'inside', paint: '#a9c9f7' } },
+    bar: { fill: '#eef5ff59', outline: { width: 1, align: 'inside', paint: '#eef5ff' }, pattern: { type: 'stripes', angle: 45, size: 7, thick: .4, color: '#eef5ff' } },
+    bar2: { fill: '#ffd45c40', outline: { width: 1, align: 'inside', paint: '#ffd45c' }, pattern: { type: 'stripes', angle: 45, size: 7, thick: .4, color: '#ffd45c' } },
+    knob: { fill: '#eef5ff', outline: { width: 2, align: 'inside', paint: '#143d7d' } },
+  },
+  {
+    id: 'bricks', name: 'Toy bricks',
+    bg: '#bfe6ff', font: 'Fredoka', weight: 700, r: 7,
+    ink: '#ffffff', hudInk: '#173a6b', label: '#ffffff', label2: '#4a3000', accent: '#ffd21f', alert: '#e3261b', onAccent: '#4a3000',
+    labelFx: { shadow: { x: 0, y: 2, blur: 0, color: '#7d0f08' } }, label2Fx: { shadow: { x: 0, y: 1, blur: 0, color: '#fff0a0' } },
+    title: { fill: lin(90, '#ffe95c', '#ffc21f'), outline: { width: 5, align: 'outside', paint: '#d81f15' }, shadow: { x: 0, y: 6, blur: 0, color: '#7d0f08' } },
+    btn: { fill: '#e3261b', pattern: { type: 'dots', size: 18, thick: .62, angle: 0, color: '#ff5a4759' }, bevel: { size: 5, strength: .6, soft: false, angle: 100 }, shadow: { x: 0, y: 4, blur: 0, color: '#7d0f08' } },
+    btn2: { fill: '#ffcb14', pattern: { type: 'dots', size: 18, thick: .62, angle: 0, color: '#ffe26673' }, bevel: { size: 5, strength: .5, soft: false, angle: 100 }, shadow: { x: 0, y: 4, blur: 0, color: '#9a6a00' } },
+    panel: { fill: '#1769c9', pattern: { type: 'dots', size: 24, thick: .62, angle: 0, color: '#3f8fe859' }, bevel: { size: 6, strength: .5, soft: false, angle: 100 }, shadow: { x: 0, y: 6, blur: 0, color: '#0b3870' } },
+    inset: { fill: '#0f4a94', outline: { width: 2, align: 'inside', paint: '#0b3870' }, inShadow: { x: 0, y: 3, blur: 0, color: '#08285266' } },
+    bar: { fill: '#35b84b', pattern: { type: 'dots', size: 12, thick: .6, angle: 0, color: '#7fe08c8c' }, bevel: { size: 2, strength: .5, soft: false, angle: 100 } },
+    bar2: { fill: '#ff8a1f', pattern: { type: 'dots', size: 12, thick: .6, angle: 0, color: '#ffc07a8c' }, bevel: { size: 2, strength: .5, soft: false, angle: 100 } },
+    knob: { fill: '#ffffff', bevel: { size: 3, strength: .4, soft: false, angle: 100 }, outline: { width: 1, align: 'inside', paint: '#b9c4d1' }, shadow: { x: 0, y: 3, blur: 0, color: '#0b387080' } },
+  },
 ];
+
+/* Item rarities keep one colour in every theme, because players read the colour itself. ink goes on top of it. */
+const RARITY = {
+  common: { name: 'Common', color: '#aab3c2', ink: '#1b2030' }, uncommon: { name: 'Uncommon', color: '#4fc46c', ink: '#0c2a14' },
+  rare: { name: 'Rare', color: '#2a6fe0', ink: '#ffffff' }, epic: { name: 'Epic', color: '#8e3fe6', ink: '#ffffff' },
+  legendary: { name: 'Legendary', color: '#ffb02e', ink: '#3a2000' },
+};
+const COIN = { fill: { type: 'radial', cx: .38, cy: .32, scale: 1.5, stops: [[0, '#fff3b0'], [.5, '#ffc933'], [1, '#e0921a']] }, outline: { width: 2, align: 'inside', paint: '#9a5a08' } };
+const GEM = { fill: lin(110, '#e0fbff', '#4fd0ff', '#1f7fe0'), outline: { width: 2, align: 'inside', paint: '#0f4a94' } };
+/* Item shapes: width and height as a share of a square, and how far they lean. */
+const ITEM_BOX = { sword: [.4, 1.12, 40], shield: [.82, .96, 0], potion: [.7, 1, 0], bolt: [.62, 1, 0], heart: [1, .9, 0], gem: [1, .84, 0], cross: [.9, .9, 0] };
+/* The part of a left-to-right gradient between a and b (0..1). Any other paint comes back as it is. */
+function slice(paint, a, b) {
+  if (!paint || paint.type !== 'linear' || paint.angle) return paint;
+  const at = p => {
+    const i = Math.max(1, paint.stops.findIndex(s => s[0] >= p)), [p0, c0] = paint.stops[i - 1], [p1, c1] = paint.stops[i], k = (p - p0) / (p1 - p0 || 1), A = rgba(c0), B = rgba(c1);
+    return withAlpha('#' + [0, 1, 2].map(j => hex2(A[j] + (B[j] - A[j]) * k)).join(''), A[3] + (B[3] - A[3]) * k);
+  };
+  return lin(0, at(a), at(b));
+}
 
 const ELEMENTS = [['button', 'Button'], ['button2', 'Secondary button'], ['iconButton', 'Icon button'], ['closeButton', 'Close button'],
   ['panel', 'Panel'], ['window', 'Window'], ['dialog', 'Dialog'], ['progress', 'Progress bar'], ['hud', 'Player HUD'],
   ['slot', 'Item slot'], ['slotGrid', 'Inventory grid'], ['checkbox', 'Checkbox'], ['toggle', 'Toggle'], ['slider', 'Slider'],
   ['badge', 'Badge'], ['tooltip', 'Tooltip'], ['tabs', 'Tabs'], ['cooldown', 'Cooldown ring'], ['banner', 'Banner'],
-  ['title', 'Title text'], ['listRow', 'List row'], ['stars', 'Star rating'], ['toast', 'Toast'], ['keyHint', 'Key hint'], ['minimap', 'Minimap']];
+  ['title', 'Title text'], ['listRow', 'List row'], ['stars', 'Star rating'], ['toast', 'Toast'], ['keyHint', 'Key hint'], ['minimap', 'Minimap'],
+  ['currency', 'Currency counter'], ['itemCard', 'Item card'], ['quest', 'Quest tracker'], ['segments', 'Segmented health']];
 
 const STYLE_SLOTS = [['btn', 'Primary'], ['btn2', 'Alt'], ['panel', 'Panel'], ['inset', 'Inset'], ['bar', 'Accent']];
 
@@ -265,8 +341,59 @@ function kit(t) {
   const slot = (o, kids) => ({ name: 'Slot', w: 72, h: 72, ...shape(r * .7), ...t.inset, children: kids || [], ...o });
   const knob = (x, y, s, o) => ({ type: t.pill === false ? 'rect' : 'ellipse', name: 'Knob', x, y, w: s, h: s, ...shape(r * .35, all), ...t.knob, ...o });
   const top = { corners: [1, 1, 0, 0] };
+  /* Corner radius of a small pill h high. Concave corners cannot be fully round, so those themes get k × the base radius. */
+  const pillR = (h, k) => t.pill === false || t.corner === 'notch' ? r * k : h / 2;
+  /* An item picture, fitted into an s×s square around (cx, cy). */
+  const item = (kind, cx, cy, s, o) => {
+    const [kw, kh, rot] = ITEM_BOX[kind] || [1, 1, 0], w = Math.round(s * kw), h = Math.round(s * kh);
+    return icon(kind, cx - w / 2, cy - h / 2, w, h, t.accent, { name: 'Item', rot, ...(kind === 'star' ? { type: 'star', round: 2 } : {}), ...o });
+  };
+  const token = (kind, x, y, s, o) => kind === 'gem'
+    ? { type: 'shape', kind: 'gem', name: 'Gem', x, y: y + s * .08, w: s, h: s * .84, ...GEM, ...o }
+    : { type: 'ellipse', name: 'Coin', x, y, w: s, h: s, ...COIN, ...o, children: [{ type: 'star', name: 'Mark', x: s * .26, y: s * .24, w: s * .48, h: s * .48, round: 1, fill: '#9a5a08', ax: 'scale', ay: 'scale' }] };
+  /* The picture frame of an item: the theme's inset, tinted from below with the rarity colour. */
+  const art = (kind, rarity, x, y, w, h, s, o) => {
+    const c = RARITY[rarity].color, ow = 2;
+    return {
+      name: 'Picture', x, y, w, h, ...shape(r * .7), ...t.inset, outline: { width: ow, align: 'inside', paint: c }, clip: true, ...o, children: [
+        { name: 'Rarity tint', x: ow, y: ow, w: w - 2 * ow, h: h - 2 * ow, fill: lin(90, c + '1a', c + 'b3'), ax: 'stretch', ay: 'stretch' },
+        item(kind, w / 2, h / 2 - 4, s, { fill: lin(90, '#ffffff', '#cdd5e4'), outline: { width: 2.5, align: 'outside', paint: '#14161d' } }),
+      ]
+    };
+  };
+  const chip = (rarity, x, y, o) => ({
+    name: 'Rarity', x, y, w: 92, h: 22, ...shape(pillR(22, .35), all), fill: RARITY[rarity].color, outline: { width: 1.5, align: 'inside', paint: '#00000059' }, ...o,
+    children: [text(RARITY[rarity].name, 0, 0, 92, 22, 13, RARITY[rarity].ink, { ax: 'stretch', ay: 'stretch' })]
+  });
+  const priceButton = (price, x, y, w, h, o) => {
+    if (!/^\d/.test(price)) return button(price, w, h, true, { x, y, ...o });
+    const tw = Math.round(price.length * h * .32), s = Math.round(h * .56), x0 = Math.round((w - s - 6 - tw) / 2);
+    return {
+      ...button('Buy', w, h), x, y, ...o, children: [...gloss(w, h), token('coin', x0, (h - s) / 2, s, { ax: 'center', ay: 'center' }),
+        text(price, x0 + s + 6, 0, tw, h, h * .48, t.label, { name: 'Price', ax: 'center', ay: 'stretch', ...t.labelFx })]
+    };
+  };
+  /* A bar cut into separate layers, so a game can switch segments on and off. */
+  const segments = (name, kind, count, on, style, { sw = 18, sh = 18, box } = {}) => {
+    const gap = 3, g = Math.ceil((t.inset.outline && t.inset.outline.width) || 0) + 2, w = 2 * g + count * sw + (count - 1) * gap, h = sh + 2 * g;
+    const R = pillR(h, .4), ends = { 0: [1, 0, 0, 1], [count - 1]: [0, 1, 1, 0] }, [iw, ih] = ITEM_BOX[kind] || [1, 1];
+    const s = Math.max(h, 24), bw = box || s, kw = Math.round(s * iw * .9), kh = Math.round(s * ih * .9);
+    return {
+      name, w: bw + 8 + w, h: s, fill: none, layout: { type: 'row', gap: 8, pad: 0, align: 'center', fit: true }, children: [
+        { name: 'Icon', w: bw, h: s, fill: none, children: [icon(kind, (bw - kw) / 2, (s - kh) / 2, kw, kh, slice(style.fill, 0, 1), { outline: { width: 2, align: 'outside', paint: '#14161d' } })] },
+        {
+          name: 'Track', w, h, ...shape(R, all), ...t.inset, layout: { type: 'row', gap, pad: g, align: 'center', fit: true },
+          children: Array.from({ length: count }, (_, i) => ({
+            name: `Segment ${i + 1}`, w: sw, h: sh, ...shape(ends[i] ? Math.max(0, R - g) : Math.min(2, r * .2), ends[i] || all),
+            ...(i < on ? { ...style, fill: slice(style.fill, i / on, (i + 1) / on) } : { fill: t.ink + '1f' })
+          }))
+        },
+      ]
+    };
+  };
 
   return {
+    parts: { text, icon, button, bar, slot, shape, item, token, art, chip, priceButton, segments },
     button: () => button('Play', 200, 56),
     button2: () => button('Options', 168, 48, true),
     iconButton: () => ({ name: 'Icon button', w: 56, h: 56, ...shape(Math.min(r, 28)), ...t.btn, children: [...gloss(56, 56), icon('play', 20, 17, 19, 22, t.label)] }),
@@ -326,8 +453,8 @@ function kit(t) {
         text('12', 0, 0, 76, 76, 24, t.ink, { ax: 'stretch', ay: 'stretch' }),
       ]
     }),
-    banner: () => ({ type: 'shape', kind: 'banner', amt: .4, name: 'Banner', w: 320, h: 60, ...t.btn, children: [label('Victory', 320, 60, 28)] }),
-    title: () => text('Game over', 0, 0, 380, 72, 52, '#ffffff', { name: 'Title text', fill: t.btn.fill, outline: { width: 3, align: 'outside', paint: '#1a1208' }, shadow: { x: 0, y: 5, blur: 0, color: '#00000080' }, ...t.title }),
+    banner: (s = 'Victory', size = 28) => ({ type: 'shape', kind: 'banner', amt: .4, name: 'Banner', w: 320, h: 60, ...t.btn, children: [label(s, 320, 60, size)] }),
+    title: (s = 'Game over', w = 380, align = 'center') => text(s, 0, 0, w, 72, 52, '#ffffff', { name: 'Title text', align, fill: t.btn.fill, outline: { width: 3, align: 'outside', paint: '#1a1208' }, shadow: { x: 0, y: 5, blur: 0, color: '#00000080' }, ...t.title }),
     listRow: () => ({
       name: 'List row', w: 300, h: 56, ...shape(r * .7), ...t.inset, children: [
         { name: 'Icon', x: 8, y: 8, w: 40, h: 40, ...shape(r * .5), ...t.btn2, shadow: { on: false }, glow: { on: false }, children: [icon('bolt', 13, 7, 14, 26, t.label2)] },
@@ -347,10 +474,10 @@ function kit(t) {
         text('First blood', 62, 34, 226, 20, 14, t.ink, { align: 'left', ax: 'stretch', opacity: .75 }),
       ]
     }),
-    keyHint: () => ({
+    keyHint: (s = 'Interact') => ({
       name: 'Key hint', w: 150, h: 34, fill: none, layout: { type: 'row', gap: 10, pad: 0, align: 'center', fit: true }, children: [
         button('E', 34, 34, true, { name: 'Key', ...shape(Math.min(r, 8) * .7, all) }),
-        text('Interact', 0, 0, 100, 28, 18, t.hudInk, { align: 'left' }),
+        text(s, 0, 0, 100, 28, 18, t.hudInk, { align: 'left' }),
       ]
     }),
     minimap: () => ({
@@ -359,6 +486,41 @@ function kit(t) {
         icon('play', 58, 56, 16, 18, t.accent, { name: 'Player', rot: -90 }),
       ]
     }),
+    currency: (kind = 'coin', amount = '2,450') => ({
+      name: kind === 'gem' ? 'Gem counter' : 'Coin counter', w: 164, h: 40, ...shape(pillR(40, .5), all), ...t.inset, children: [
+        token(kind, 7, 7, 26, { ay: 'center' }),
+        text(amount, 38, 0, 84, 40, 19, t.ink, { name: 'Amount', align: 'right', ax: 'stretch', ay: 'stretch' }),
+        { name: 'Add', x: 130, y: 7, w: 26, h: 26, ...shape(pillR(26, .35), all), ...t.btn, shadow: { on: false }, glow: { on: false }, ax: 'end', ay: 'center', children: [icon('cross', 7, 7, 12, 12, t.label, { amt: .3 })] },
+      ]
+    }),
+    itemCard: ({ item = 'sword', name = 'Storm blade', stat = '+24 attack', rarity = 'epic', price } = {}) => ({
+      name: name + ' card', w: 176, h: price ? 240 : 192, ...shape(r * 1.2), ...t.panel, children: [
+        art(item, rarity, 14, 14, 148, 100, 70, { ax: 'stretch', ay: 'stretch' }),
+        chip(rarity, 42, 103, { ax: 'center', ay: 'end' }),
+        text(name, 10, 130, 156, 26, 19, t.ink, { name: 'Name', ax: 'stretch', ay: 'end' }),
+        text(stat, 10, 155, 156, 20, 14, t.ink, { name: 'Stat', ax: 'stretch', ay: 'end', opacity: .8 }),
+        ...(price ? [priceButton(price, 14, 186, 148, 38, { ax: 'stretch', ay: 'end' })] : []),
+      ]
+    }),
+    quest: () => {
+      const W = 236, step = (s, done, count) => ({
+        name: 'Objective', w: W, h: 22, fill: none, opacity: done ? .65 : 1, children: [
+          { name: 'Box', x: 0, y: 2, w: 18, h: 18, ...shape(Math.min(r, 8) * .5, all), ...t.inset, children: done ? [icon('check', 4, 4, 10, 10, t.accent)] : [] },
+          text(s, 26, 0, count ? 166 : 210, 22, 15, t.ink, { align: 'left', ax: 'stretch' }),
+          ...(count ? [text(count, 192, 0, 44, 22, 15, t.ink, { name: 'Count', align: 'right', ax: 'end' })] : []),
+        ]
+      });
+      return {
+        name: 'Quest tracker', w: W + 36, h: 176, ...shape(r * 1.2), ...t.panel, layout: { type: 'column', gap: 8, pad: 18, align: 'start', fit: true }, children: [
+          { name: 'Header', w: W, h: 24, fill: none, children: [icon('diamond', 1, 4, 16, 16, t.accent, { ax: 'start' }), text('The lost relic', 26, 0, 210, 24, 19, t.ink, { name: 'Quest', align: 'left', ax: 'stretch' })] },
+          { name: 'Divider', w: W, h: 2, fill: t.ink + '40' },
+          step('Find the old mill', true), step('Defeat wolves', false, '3/5'),
+          bar('Progress', 0, 0, W, 14, .6, t.bar),
+          step('Return to Mira'),
+        ]
+      };
+    },
+    segments: () => segments('Segmented health bar', 'heart', 10, 7, t.bar),
   };
 }
 
@@ -373,4 +535,96 @@ function starterDoc() {
       at(K.cooldown(), 690, 440), at(K.cooldown(), 776, 440), at(K.cooldown(), 862, 440), at(K.button(), 738, 360),
     ].map(mk)
   };
+}
+
+/* ---------- screens ---------- */
+
+/* Whole-screen layouts on a 1280×720 artboard, in any theme. Top-level nodes carry anchors, so a screen
+   follows a resized artboard. */
+const SCREENS = [['shop', 'Shop'], ['rpg', 'RPG HUD'], ['shooter', 'Shooter HUD']];
+function screenDoc(id, t) {
+  const K = kit(t), { text, icon, button, bar, slot, shape, item, token, art, chip, priceButton, segments } = K.parts;
+  const none = { type: 'none' }, [R, G, B] = rgba(t.hudInk), rim = { width: 2, align: 'outside', paint: R * .3 + G * .59 + B * .11 > 127 ? '#14161d' : '#ffffff' };
+  const at = (n, x, y, ax = 'start', ay = 'start') => ({ ...n, x, y, ax, ay });
+  const hud = (s, x, y, w, h, size, o) => text(s, x, y, w, h, size, t.hudInk, o);
+
+  const build = {
+    shop() {
+      const goods = [['sword', 'Storm blade', '+24 attack', 'epic', '1,200'], ['shield', 'Oak shield', '+9 defense', 'common', '150'],
+        ['potion', 'Healing potion', 'Restores 50', 'uncommon', '80'], ['bolt', 'Spark charm', '+15% speed', 'rare', '640'],
+        ['heart', 'Heart vessel', '+20 max health', 'legendary', '2,400'], ['gem', 'Frost shard', '+12 ice damage', 'rare', 'Owned'],
+        ['star', 'Lucky star', '+5% drops', 'uncommon', '320'], ['cross', 'Field kit', 'Heals over time', 'common', '95']];
+      const tab = (s, on) => button(s, on ? 128 : 120, on ? 46 : 40, !on, { corners: [1, 1, 0, 0] });
+      return [
+        at(K.title('Shop', 250, 'left'), 40, 22),
+        at(K.currency('gem', '86'), 828, 38, 'end'), at(K.currency('coin', '12,800'), 1004, 38, 'end'), at(K.closeButton(), 1196, 36, 'end'),
+        at({ name: 'Shop tabs', w: 500, h: 46, fill: none, layout: { type: 'row', gap: 4, pad: 0, align: 'end', fit: true }, children: [tab('Featured', true), tab('Weapons'), tab('Armor'), tab('Potions')] }, 472, 108, 'center', 'center'),
+        at({
+          name: 'Featured offer', w: 368, h: 536, ...shape(t.r * 1.4), ...t.panel, children: [
+            art('shield', 'legendary', 22, 58, 324, 220, 150, { ax: 'stretch', ay: 'stretch' }),
+            chip('legendary', 138, 267, { ax: 'center', ay: 'end' }),
+            text('Dragon ward', 22, 300, 324, 40, 30, t.ink, { name: 'Name', ax: 'stretch', ay: 'end' }),
+            text('+60 defense\n+15% fire resistance', 22, 342, 324, 50, 17, t.ink, { name: 'Stats', ax: 'stretch', ay: 'end', opacity: .8 }),
+            text('Ends in 04:12:33', 22, 404, 324, 24, 16, t.ink, { name: 'Timer', ax: 'stretch', ay: 'end' }),
+            priceButton('3,600', 54, 442, 260, 60, { name: 'Buy featured', ax: 'stretch', ay: 'end' }),
+            { ...K.banner('Deal of the day', 20), name: 'Ribbon', x: 24, y: -18, ax: 'center' },
+          ]
+        }, 40, 150, 'center', 'center'),
+        at({ name: 'Goods', w: 792, h: 536, ...shape(t.r * 1.4), ...t.panel, layout: { type: 'grid', cols: 4, gap: 16, pad: 20, fit: true }, children: goods.map(([kind, name, stat, rarity, price]) => K.itemCard({ item: kind, name, stat, rarity, price })) }, 448, 150, 'center', 'center'),
+      ];
+    },
+
+    rpg() {
+      const key = (n, i) => ({ ...n, name: `Slot ${i + 1}`, w: 60, h: 60, children: [...n.children, text(String(i + 1), 9, 5, 14, 16, 13, t.ink, { name: 'Key', align: 'left', opacity: .8 })] });
+      const skill = kind => slot({}, kind ? [item(kind, 32, 34, 32)] : []), potion = slot({}, [item('potion', 30, 34, 32, { fill: t.alert }), text('5', 28, 38, 26, 20, 14, t.ink, { name: 'Count', align: 'right' })]);
+      const active = { ...skill('sword'), outline: { width: 3, align: 'inside', paint: t.accent } };
+      return [
+        at(K.hud(), 24, 22), at(K.minimap(), 1124, 22, 'end'), at(K.quest(), 984, 176, 'end'),
+        at({
+          name: 'Boss', w: 460, h: 58, fill: none, children: [
+            hud('Warden of the hollow', 0, 0, 460, 28, 21, { name: 'Boss name', ax: 'stretch' }), bar('Boss health', 0, 32, 460, 22, .58, t.bar, { ax: 'stretch' }),
+          ]
+        }, 410, 24, 'center'),
+        at(K.keyHint('Open'), 565, 540, 'center', 'end'),
+        at(bar('Experience', 0, 0, 560, 14, .38, t.bar2), 360, 596, 'center', 'end'),
+        at({ name: 'Hotbar', w: 560, h: 84, ...shape(t.r), ...t.panel, layout: { type: 'row', gap: 8, pad: 12, align: 'center', fit: true }, children: [active, skill('bolt'), skill('shield'), skill('star'), potion, skill('gem'), skill(), skill()].map(key) }, 360, 616, 'center', 'end'),
+        at(K.currency('coin', '2,450'), 1092, 656, 'end', 'end'),
+      ];
+    },
+
+    shooter() {
+      const tick = (name, x, y, w, h) => ({ name, x, y, w, h, fill: t.hudInk, outline: rim });
+      const score = (name, s, style, color, fx) => ({ name, w: 64, h: 44, ...shape(Math.min(t.r, 10)), ...style, children: [text(s, 0, 0, 64, 44, 22, color, { name: 'Score', ax: 'stretch', ay: 'stretch', ...fx })] });
+      const kill = (a, b) => ({ name: 'Kill', w: 236, h: 32, ...shape(Math.min(t.r, 8) * .8, [1, 1, 1, 1]), ...t.inset, children: [text(a, 12, 0, 86, 32, 15, t.ink, { name: 'Killer', align: 'left', ay: 'center' }), icon('bolt', 111, 7, 13, 18, t.accent), text(b, 138, 0, 86, 32, 15, t.ink, { name: 'Victim', align: 'right', ax: 'end', ay: 'center' })] });
+      const ability = (kind, k, left) => ({
+        name: 'Ability', w: 64, h: 92, fill: none, children: [
+          {
+            type: 'ellipse', name: 'Dial', w: 64, h: 64, ...t.inset, children: [
+              item(kind, 32, 32, 28, left ? { opacity: .35 } : {}),
+              ...(left ? [{ type: 'ring', name: 'Cooldown', x: 4, y: 4, w: 56, h: 56, ringT: .18, ringSweep: 360 * left, ...t.bar }] : []),
+            ]
+          },
+          hud(k, 0, 68, 64, 22, 16, { name: 'Key' }),
+        ]
+      });
+      return [
+        at(K.minimap(), 24, 22),
+        at({ name: 'Match score', w: 280, h: 48, fill: none, layout: { type: 'row', gap: 8, pad: 0, align: 'center', fit: true }, children: [score('Team A', '42', t.btn, t.label, t.labelFx), { name: 'Clock', w: 136, h: 48, ...shape(Math.min(t.r, 10)), ...t.panel, children: [text('04:32', 0, 0, 136, 48, 24, t.ink, { name: 'Time', ax: 'stretch', ay: 'stretch' })] }, score('Team B', '37', t.btn2, t.label2, t.label2Fx)] }, 500, 22, 'center'),
+        at({ name: 'Kill feed', w: 236, h: 108, fill: none, layout: { type: 'column', gap: 6, pad: 0, align: 'end', fit: true }, children: [kill('Raven', 'Kite'), kill('Nova', 'Dusk'), kill('Aria', 'Flint')] }, 1020, 22, 'end'),
+        at({ name: 'Crosshair', w: 48, h: 48, fill: none, children: [tick('Top', 23, 0, 2, 14), tick('Bottom', 23, 34, 2, 14), tick('Left', 0, 23, 14, 2), tick('Right', 34, 23, 14, 2), { type: 'ellipse', ...tick('Dot', 22, 22, 4, 4) }] }, 616, 336, 'center', 'center'),
+        at(segments('Armor', 'shield', 5, 3, t.bar2, { sw: 47, sh: 10, box: 36 }), 24, 624, 'start', 'end'),
+        at(segments('Health', 'heart', 10, 7, t.bar, { sw: 22, sh: 24, box: 36 }), 24, 658, 'start', 'end'),
+        at({ name: 'Abilities', w: 224, h: 92, fill: none, layout: { type: 'row', gap: 16, pad: 0, align: 'center', fit: true }, children: [ability('bolt', 'Q'), ability('shield', 'E', .7), ability('star', 'R', .25)] }, 528, 608, 'center', 'end'),
+        at({
+          name: 'Ammo', w: 268, h: 92, ...shape(t.r * 1.2), ...t.panel, children: [
+            text('Vector rifle', 18, 12, 232, 24, 16, t.ink, { name: 'Weapon', align: 'right', ax: 'stretch', opacity: .8 }),
+            { name: 'Grenades', x: 18, y: 46, w: 58, h: 26, fill: none, layout: { type: 'row', gap: 6, pad: 0, align: 'center', fit: true }, children: [0, 1].map(() => ({ type: 'ellipse', name: 'Grenade', w: 22, h: 22, ...t.bar2 })) },
+            text('24', 96, 34, 96, 46, 40, t.ink, { name: 'Magazine', align: 'right', ax: 'end' }),
+            text('/ 96', 198, 42, 52, 34, 21, t.ink, { name: 'Reserve', align: 'right', ax: 'end', opacity: .7 }),
+          ]
+        }, 988, 604, 'end', 'end'),
+      ];
+    },
+  };
+  return { w: 1280, h: 720, bg: t.bg, nodes: build[id]() };
 }

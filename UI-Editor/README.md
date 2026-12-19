@@ -17,7 +17,7 @@ bundled in `fonts/`.
 | `index.html` | Page structure: toolbar, presets, artboard, layers, inspector, export dialog |
 | `style.css` | Editor chrome, light and dark |
 | `render.js` | Node model, shape geometry, canvas renderer, SVG writer. No editor state |
-| `presets.js` | 17 themes, 25 element builders, the starter scene |
+| `presets.js` | 21 themes, 29 element builders, 3 screens, the starter scene |
 | `app.js` | Editor: selection, transform, snapping, layouts, anchors, panels, export |
 | `fonts/` | The 10 label and interface fonts as `woff2`, every subset Google Fonts serves, declared in `fonts.css`. SIL Open Font License, in `OFL.txt` |
 
@@ -38,7 +38,7 @@ Any layer can hold children. Grouping wraps the selection in an empty parent.
 ## Styling features
 
 - **Shapes**: rectangle (round, chamfer or notch corners, per corner), ellipse, polygon, star, ring / arc / pie,
-  15 preset shapes (arrow, chevron, banner, shield, bubble, tag, bolt, check and more), text
+  19 preset shapes (arrow, chevron, banner, shield, bubble, bolt, heart, gem, sword, potion and more), text
 - **Gradient**: linear, radial and conic, any number of stops with alpha, on fills and on outlines
 - **Outline**: inside, center or outside, solid, gradient or image, optionally dashed (dash length and gap)
 - **Glow** and **inner glow**, **shadow** and **inner shadow**
@@ -54,13 +54,20 @@ Any layer can hold children. Grouping wraps the selection in an empty parent.
 
 ## Presets
 
-17 themes (Fantasy gold, Sci-fi neon, Pixel retro, Glass, Candy, Gunmetal, Parchment, Flat minimal, Cyberpunk,
-Comic, Synthwave, Molten, Deep sea, Holo, Terminal, Tactical, Notebook) × 25 elements = 425 ready-made elements,
-plus 5 style presets per theme that restyle whatever is selected.
+21 themes (Fantasy gold, Sci-fi neon, Pixel retro, Glass, Candy, Gunmetal, Parchment, Flat minimal, Cyberpunk,
+Comic, Synthwave, Molten, Deep sea, Holo, Terminal, Tactical, Notebook, Arcane, Cozy farm, Blueprint, Toy bricks)
+× 29 elements = 609 ready-made elements, plus 5 style presets per theme that restyle whatever is selected.
+
+**Screens** are whole 1280×720 layouts in the chosen theme: Shop, RPG HUD and Shooter HUD. A screen replaces the
+artboard (Undo brings the old one back), and its layers are anchored, so it follows a resized artboard.
+
+Item rarities (common, uncommon, rare, epic, legendary) keep the same colours in every theme. They are in `RARITY`.
+
 **Build the whole kit** lays out every element of a theme on a fresh artboard.
 
 To add a theme, copy an entry in `THEMES` in `presets.js` and change its style fragments. To add an element, add
-a builder to `kit()` and a row to `ELEMENTS`. Every theme picks it up.
+a builder to `kit()` and a row to `ELEMENTS`. To add a screen, add a builder to `screenDoc()` and a row to `SCREENS`.
+Every theme picks them up.
 
 ## Export
 

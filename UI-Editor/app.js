@@ -662,6 +662,13 @@ function buildKit() {
   toast(`Built the ${t.name} kit. Undo brings back the previous artboard.`);
 }
 
+function buildScreen(id, name) {
+  const t = theme(), d = screenDoc(id, t);
+  ST.doc = { ...d, nodes: d.nodes.map(mk) };
+  ST.sel = []; refresh(); commit(); fitView();
+  toast(`Built the ${t.name} ${name}. Undo brings back the previous artboard.`);
+}
+
 function newDoc() {
   ST.doc = { w: 960, h: 540, bg: '#00000000', nodes: [] };
   ST.sel = []; refresh(); commit(); fitView();
@@ -1017,8 +1024,8 @@ function drawThumb(c, tree, bg) {
 }
 let libRun = 0;
 async function renderLibrary() {
-  const run = ++libRun, t = theme(), K = kit(t), sbox = $('#styles'), ebox = $('#elements'), jobs = [];
-  sbox.textContent = ''; ebox.textContent = '';
+  const run = ++libRun, t = theme(), K = kit(t), wbox = $('#screens'), sbox = $('#styles'), ebox = $('#elements'), jobs = [];
+  wbox.textContent = ''; sbox.textContent = ''; ebox.textContent = '';
   for (const [k, name] of STYLE_SLOTS) {
     const c = el('canvas', { width: 96, height: 76 });
     sbox.append(el('button', { class: 'thumb', title: `Apply the ${name.toLowerCase()} style to the selected layers: fill, outline and effects`, onclick: () => applyStyle(t[k]) }, c, el('span', { textContent: name })));
@@ -1028,6 +1035,11 @@ async function renderLibrary() {
     const c = el('canvas', { width: 232, height: 136 });
     ebox.append(el('button', { class: 'thumb', title: `Add: ${name}`, onclick: () => insert(mk(kit(theme())[id]())) }, c, el('span', { textContent: name })));
     jobs.push([c, K[id]()]);
+  }
+  for (const [id, name] of SCREENS) {
+    const c = el('canvas', { width: 232, height: 136 }), d = screenDoc(id, t);
+    wbox.append(el('button', { class: 'thumb', title: `${name}: replaces the artboard. Undo brings the old one back.`, onclick: () => buildScreen(id, name) }, c, el('span', { textContent: name })));
+    jobs.push([c, { w: d.w, h: d.h, fill: d.bg, clip: true, children: d.nodes }]);
   }
   for (const [c, tree] of jobs) {                               // one thumbnail per tick keeps the page responsive
     if (run !== libRun) return;
