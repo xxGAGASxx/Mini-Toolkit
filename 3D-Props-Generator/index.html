@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Propsmith</title>
+<meta name="claude:search" content="Propsmith is a procedural generator for stylized 3D game props in sections: industrial, tools, electronics, furniture, food, nature, walls, buildings and gameplay. Pick a prop such as a crate, barrel, wrench, TV, sofa, burger, tree, castle wall or warehouse, adjust shape, detail, bend and colors with sliders, roll variations, and export GLB or FBX with optional vertex colors. No textures, all detail is mesh. A low-poly 3D asset maker.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="app">
+  <aside id="library" aria-label="Prop library">
+    <header>
+      <h1>Propsmith</h1>
+      <input id="search" type="search" placeholder="Find a prop" aria-label="Find a prop" autocomplete="off">
+    </header>
+    <div id="shelf"></div>
+  </aside>
+
+  <section id="stage" aria-label="3D preview">
+    <canvas id="view" tabindex="0" aria-label="3D preview. Drag to orbit, scroll to zoom, right-drag to pan."></canvas>
+    <div id="facts" aria-live="polite">
+      <h2 id="name"></h2>
+      <p><b id="tris"></b> triangles, <b id="verts"></b> vertices</p>
+      <p id="size"></p>
+      <p id="mats"></p>
+    </div>
+    <div id="viewbar" class="bar" role="toolbar" aria-label="View">
+      <button id="v-wire" aria-pressed="false" title="Wireframe (W)">Wireframe</button>
+      <button id="v-clay" aria-pressed="false" title="Clay (C)">Clay</button>
+      <button id="v-normals" aria-pressed="false" title="Normals (N)">Normals</button>
+      <button id="v-grid" aria-pressed="true" title="Grid (G)">Grid</button>
+      <button id="v-spin" aria-pressed="false" title="Turntable (T)">Turntable</button>
+      <button id="v-frame" title="Fit to view (F)">Fit</button>
+    </div>
+    <div id="editbar" class="bar" role="toolbar" aria-label="Variation">
+      <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg></button>
+      <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0-6 6"/></svg></button>
+      <button id="roll" class="go" title="Same shape, new random details (R)">New variation</button>
+      <button id="wild" title="Random shape settings too (Shift+R)">Random shape</button>
+      <label for="seed">Seed</label><input id="seed" type="number" min="1" max="99999" step="1">
+    </div>
+    <p id="toast" role="status"></p>
+  </section>
+
+  <aside id="panel" aria-label="Settings">
+    <div id="tabs" role="tablist">
+      <button role="tab" id="t-shape" aria-controls="p-shape" aria-selected="true">Shape</button>
+      <button role="tab" id="t-deform" aria-controls="p-deform" aria-selected="false">Deform</button>
+      <button role="tab" id="t-color" aria-controls="p-color" aria-selected="false">Colors</button>
+      <button role="tab" id="t-export" aria-controls="p-export" aria-selected="false">Export</button>
+    </div>
+    <div id="pages">
+      <div role="tabpanel" id="p-shape" aria-labelledby="t-shape"></div>
+      <div role="tabpanel" id="p-deform" aria-labelledby="t-deform" hidden></div>
+      <div role="tabpanel" id="p-color" aria-labelledby="t-color" hidden></div>
+      <div role="tabpanel" id="p-export" aria-labelledby="t-export" hidden></div>
+    </div>
+    <footer>
+      <div class="seg" id="format" role="radiogroup" aria-label="File format"></div>
+      <button id="export" class="go">Export</button>
+      <p id="note"></p>
+    </footer>
+  </aside>
+</main>
+<noscript>Propsmith needs JavaScript and WebGL 2.</noscript>
+
+<script src="js/mesh.js"></script>
+<script src="js/props-common.js"></script>
+<script src="js/props-storage.js"></script>
+<script src="js/props-yard.js"></script>
+<script src="js/props-obstacles.js"></script>
+<script src="js/props-walls.js"></script>
+<script src="js/props-gameplay.js"></script>
+<script src="js/props-nature.js"></script>
+<script src="js/props-industrial.js"></script>
+<script src="js/props-tools.js"></script>
+<script src="js/props-electronics.js"></script>
+<script src="js/props-furniture.js"></script>
+<script src="js/props-home.js"></script>
+<script src="js/props-buildings.js"></script>
+<script src="js/props-food.js"></script>
+<script src="js/export-glb.js"></script>
+<script src="js/export-fbx.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/viewer.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

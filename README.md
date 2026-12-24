@@ -117,3 +117,9 @@ All tools open straight from disk in the browser. Most work fully offline; the f
 - **Input:** no file needed; it opens with an example level and keeps the current level in the browser between visits. Reopen a saved .json level from Import / Export, by dropping it on the page, or by pasting the JSON.
 - **Export:** the level as .json (save or copy), and a PNG of the viewport with the legend drawn in.
 - **Offline:** Works offline. three.js r147 and its controls are bundled in `Greybox-Level-Editor/js/vendor/` (see `Greybox-Level-Editor/js/vendor/README.md`; license in `Greybox-Level-Editor/licenses/`), and its two fonts are in `Greybox-Level-Editor/fonts/` (SIL Open Font License).
+
+### [3D Props Generator](3D-Props-Generator/index.html)
+- Generate stylized low-poly game props from a library of 139 procedural models in 9 sections (industrial, tools, electronics, furniture, food, nature, walls, buildings, gameplay). Each prop has its own shape sliders, plus three detail levels, bend / twist / taper / bulge, color moods and per-part colors, and a seed that rolls new variations. No textures: all detail is mesh, shaded with vertex colors. See [3D-Props-Generator/README.md](3D-Props-Generator/README.md) for details and how to add a prop.
+- **Input:** no file needed; pick a prop from the library. Settings for each prop are kept in the browser between visits.
+- **Export:** GLB or FBX (with color settings for Unity, Unreal or Blender) of one prop, or 5 or 10 variations or the whole library as a .zip. Color goes in materials, vertex colors or both; moving parts such as lids and doors can be separate objects, and a collision hull can be added. Also a 1024 px PNG of the prop on a transparent background.
+- **Offline:** Works offline. Its font is in `3D-Props-Generator/fonts/` (SIL Open Font License).

@@ -1,0 +1,58 @@
+# 3D-Prop-Generator
+
+Procedural stylized game props in the browser. No textures: every detail is mesh.
+No dependencies, no build step, no network access.
+
+## Run
+
+Open `index.html` in a browser with WebGL 2 (current Chrome, Edge, Firefox or Safari).
+It works straight from disk. To host it, copy the folder to any static server.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `index.html`, `css/style.css` | Page and styling |
+| `js/mesh.js` | Geometry kernel: beveled box, lathe, extrude, sweep, convex hull, hidden-face removal, deformers, face-weighted normals, vertex colors, collision hull |
+| `js/props-common.js` | Prop registry and shared shapes (stripes, symbols, planks of a disc) |
+| `js/props-*.js` | The prop generators. A prop's `cat` decides its library section; the sections are listed in `PS.cats` in `props-common.js` |
+| `js/export-glb.js` | glTF 2.0 binary writer |
+| `js/export-fbx.js` | FBX 7.4 binary writer |
+| `js/zip.js` | Zip writer for multi-file exports |
+| `js/viewer.js` | WebGL 2 preview |
+| `js/app.js` | Interface and state |
+| `fonts/rubik.woff2` | Rubik typeface, SIL Open Font License (`fonts/OFL.txt`) |
+
+## Conventions
+
+- Meters, Y up, front faces +Z. FBX is written in centimeters with unit scale 1.
+- The same seed and settings always give the same mesh.
+- Vertex colors are linear in GLB. In FBX they follow the "Color values for" setting,
+  because programs read plain FBX color numbers differently.
+- Moving parts (lids, doors, levers, spikes, blades) can be exported as child objects with
+  their pivot on the hinge.
+- The collision hull is one convex mesh named `UCX_<name>_00`.
+
+## Add a prop
+
+Call `PS.prop()` in any `js/props-*.js` file. The interface, thumbnail and exporters pick it up.
+
+```js
+PS.prop({
+  id: 'stool', name: 'Stool', cat: 'Furniture',
+  params: [PS.R('h', 'Height', 0.3, 0.9, 0.05, 0.5, 'm'), PS.R('legs', 'Legs', 3, 6, 1, 4)],
+  colors: { wood: ['Wood', '#c98a4b', 0.85], woodDark: ['Grain', '#5b3418', 0.95] }, // label, color, roughness, metalness, glow
+  make(b, p) {
+    b.cyl(0.2, 0.05, b.seg(16), { at: [0, p.h, 0], mat: 'wood' });
+    for (let i = 0; i < p.legs; i++) b.group([0, 0, 0], [0, i * 360 / p.legs, 0], () =>
+      b.box(0.05, p.h, 0.05, { at: [0, p.h / 2, 0.14], rot: [-6, 0, 0], mat: 'wood' }));
+  }
+});
+```
+
+For a wall or fence, add `...PS.PLAN` to `params` and build it through `PS.run()` (see
+`js/props-walls.js`) to get the straight, corner and arc layouts.
+
+`b.detail` is 0, 1 or 2; `b.wonk` (crookedness) and `b.wear` (chips and dents) run from 0 to 1 and
+are set in the prop's `style`; `b.chips` is false when chips are switched off. Draw
+cracks with `b.crack()` so the Cracks switch can hide them. `b.fork()` gives a random stream.
