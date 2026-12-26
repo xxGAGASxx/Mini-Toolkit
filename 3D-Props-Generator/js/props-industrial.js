@@ -1,10 +1,10 @@
-/* Industrial: pipeline, steel beams, conveyor, generator, vent fan, control panel, storage tank,
+/* Industrial: pipeline, ventilation pipes, steel beams, conveyor, generator, vent fan, control panel, storage tank,
  * warehouse shelf, IBC tank, fuse box, trash bags, wheelbarrow, hand truck,
  * cement bags, gas tank */
 (function () {
 'use strict';
-const PS = globalThis.PS, { R, T, S, prop, lerp, ball, quad, circle, loft } = PS;
-const { min, max, sin, cos, PI, round, abs, hypot, floor } = Math;
+const PS = globalThis.PS, { R, T, S, prop, lerp, clamp, ball, quad, circle, loft } = PS;
+const { min, max, sin, cos, PI, round, abs, hypot, floor, sqrt } = Math;
 const flange = (b, r, t, o, bolts) => b.group(o.at, o.rot, () => { b.cyl(r, t, b.seg(18, 10), { mat: 'flange', bev: t * 0.2 }); if (b.detail) for (let i = 0; i < bolts; i++) { const a = PI * 2 * (i + 0.5) / bolts; for (const s of [1, -1]) b.stud(r * 0.09, [sin(a) * r * 0.84, s * t / 2, cos(a) * r * 0.84], s > 0 ? 'y' : '-y', { mat: 'bolt' }); } });
 /* Round gauge facing +z. v is the needle position, 0..1. */
 const gauge = (b, r, v, o) => b.group(o.at, o.rot, () => { b.cyl(r, r * 0.5, b.seg(16, 9), { at: [0, 0, r * 0.25], rot: [90, 0, 0], mat: 'metal', bev: r * 0.1 }); b.decal(circle(r * 0.8, b.seg(16, 9)), { at: [0, 0, r * 0.5 + 0.0008], mat: 'dial' }); const n = 5; for (let i = 0; i < n; i++) { const a = lerp(220, -40, i / (n - 1)) * PI / 180; quad(b, r * 0.18, r * 0.07, { at: [cos(a) * r * 0.62, sin(a) * r * 0.62, r * 0.5 + 0.0018], rot: [0, 0, a * 180 / PI], mat: i === n - 1 ? 'red' : 'ink' }); } const a = lerp(220, -40, v); b.group([0, 0, r * 0.5 + 0.0028], [0, 0, a], () => b.decal([[-r * 0.12, -r * 0.05], [r * 0.6, 0], [-r * 0.12, r * 0.05]], { mat: 'red' })); });
@@ -60,6 +60,100 @@ prop({
     }); }
     if (p.valve) b.moving('ValveWheel', [-(l - (p.ends === 'straight' ? r * 0.8 : br * 2.4)) * 0.16, h + r * 3.25, (n - 1) / 2 * gap], [0, p.turn, 0], () => wheel(b, r * 1.35));
     if (p.stands) { const W = (n - 1) * gap + r * 2.6, xs = l > 1.6 ? [-l * 0.3, l * 0.3] : [l * 0.02]; for (const x of xs) stand(x, 0, W); }
+    PS.drop(b);
+  }
+});
+
+/* ---------- ventilation ducts ---------- */
+/* Outline of a duct as [z, y] points, from the top centre towards +z. It has points at z = 0, where the arms of a cross meet.
+ * g grows it on all sides (negative: the inside of the sheet metal). */
+const ductLine = (b, p, g) => {
+  if (p.shape === 'round') { const n = 4 * max(2, round(b.seg(20, 8) / 4)), r = p.w / 2 + g; return Array.from({ length: n }, (_, i) => [sin(PI * 2 * i / n) * r, cos(PI * 2 * i / n) * r]); }
+  const w = p.w / 2 + g, h = p.dh / 2 + g, c = b.detail ? 0.012 : 0.001;
+  return [[0, h], [w - c, h], [w, h - c], [w, c - h], [w - c, -h], [0, -h], [c - w, -h], [-w, c - h], [-w, h - c], [c - w, h]];
+};
+/* Hollow duct through a list of stations. A station turns an outline point into a place in the model. */
+const ductShell = (b, p, stations, o) => {
+  const lines = [ductLine(b, p, o.grow || 0), ductLine(b, p, o.inner == null ? -0.008 : o.inner)], n = lines[0].length, m = stations.length, V = [], F = [], id = (s, i, j) => (s * m + i) * n + j % n;
+  for (const L of lines) for (const f of stations) for (const q of L) V.push(f(q[0], q[1]));
+  for (let j = 0; j < n; j++) {
+    const e = p.shape === 'rect' && j % 5 !== 0 && j % 5 !== 4 && j !== 2 && j !== 7 ? 1 : 0;
+    for (let i = 0; i < m - 1; i++) { F.push({ v: [id(0, i, j), id(0, i, j + 1), id(0, i + 1, j + 1), id(0, i + 1, j)], e }); if (!o.solid) F.push({ v: [id(1, i + 1, j), id(1, i + 1, j + 1), id(1, i, j + 1), id(1, i, j)], s: 'inside' }); }
+    if (!o.open) F.push({ v: [id(0, m - 1, j), id(0, m - 1, j + 1), id(1, m - 1, j + 1), id(1, m - 1, j)] }, { v: [id(1, 0, j), id(1, 0, j + 1), id(0, 0, j + 1), id(0, 0, j)] });
+  }
+  return b.push(V, F, { mat: o.mat || 'duct', tint: o.tint, smooth: 50 });
+};
+const across = x => (z, y) => [x, y, z];
+
+prop({
+  id: 'vent', name: 'Ventilation pipes', cat: 'Industrial', style: { wonk: 0, wear: 0, grad: 0.35, edge: 0.4 },
+  params: [R('l', 'Length', 0.8, 10, 0.1, 3, 'm'), S('plan', 'Layout', { straight: 'Straight', turn: '90° turn', cross: 'Cross' }, 'straight'), S('shape', 'Shape', { rect: 'Rectangle', round: 'Circle' }, 'rect'), R('w', 'Width', 0.2, 1.4, 0.05, 0.6, 'm'), Object.assign(R('dh', 'Duct height', 0.15, 1.2, 0.05, 0.4, 'm'), { when: p => p.shape === 'rect' }),
+    R('sec', 'Section length', 0.4, 2, 0.1, 1, 'm'), S('ends', 'Ends', { open: 'Open', grille: 'Grille', cap: 'Closed' }, 'grille'), R('vents', 'Side vents', 0, 4, 1, 1),
+    S('mount', 'Mounting', { stand: 'Floor stands', hang: 'Ceiling hangers', none: 'None' }, 'stand'), Object.assign(R('h', 'Stand height', 0.1, 4, 0.05, 0.5, 'm'), { when: p => p.mount === 'stand' }), Object.assign(R('rod', 'Hanger length', 0.1, 3, 0.05, 0.4, 'm'), { when: p => p.mount === 'hang' })],
+  colors: { duct: ['Ducts', '#b3bfc5', 0.35, 0.7], inside: ['Inside', '#4b565c', 0.7, 0.3], flange: ['Joints', '#8a979e', 0.4, 0.75], grille: ['Grilles', '#e3e8e8', 0.5, 0.3], dark: ['Behind side vents', '#20262a', 0.9], bolt: ['Bolts', '#5e686e', 0.4, 0.8], mount: ['Mounting', '#e0a02e', 0.55, 0.3] },
+  make(b, p) {
+    const { l, w } = p, rect = p.shape === 'rect', H = rect ? p.dh : w, W = w / 2, fl = 0.03, ft = 0.035, solid = p.ends === 'cap', y0 = p.mount === 'stand' ? p.h : 0, cy = y0 + H / 2, q = b.fork(1);
+    const bolts = (x, out) => { const at = rect ? [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(c => [c[0] * (W + fl * 0.3), c[1] * (H / 2 + fl * 0.3)]) : circle(W + fl * 0.5, max(4, round(w * 9)), 0.5); for (const c of at) for (const s of [1, -1]) if (s !== out) b.stud(0.0095, [x + s * ft / 2, c[1], c[0]], s > 0 ? 'x' : '-x', { mat: 'bolt' }); };
+    /* Flange between two sections. At an end, `out` is the side left without bolts, so that copies join up. */
+    const joint = (x, out) => { ductShell(b, p, [across(x - ft / 2), across(x + ft / 2)], { grow: fl, inner: 0, solid: true, mat: 'flange' }); bolts(x, out); };
+
+    /* Slats across a duct opening or a side vent of size a x c, facing +z. */
+    const slats = (a, c, round_) => { const n = max(2, round(c / [0.11, 0.075, 0.05][b.detail])); for (let i = 0; i < n; i++) { const y = c * ((i + 0.5) / n - 0.5), L = round_ ? 2 * sqrt(max(0, c * c / 4 - y * y)) : a; if (L > 0.04) b.box(L, 0.006, c / n * 0.8, { at: [0, y, 0], rot: [38, 0, 0], mat: 'grille', bev: 0 }); } };
+    const end = (x, s) => {
+      if (!solid) { joint(x - s * ft / 2, s); if (p.ends === 'grille') b.group([x - s * 0.035, 0, 0], [0, s * 90, 0], () => { slats(w - 0.012, H - 0.012, !rect); if (w > 0.35) for (const u of w > 0.8 ? [-0.25, 0, 0.25] : [0]) b.box(0.014, 2 * (rect ? H / 2 : sqrt(W * W - u * u * w * w)) - 0.012, 0.012, { at: [u * w, 0, 0.022], mat: 'grille', bev: 0 }); }); return; }
+      joint(x - s * (ft / 2 + 0.014), s); const O = ductLine(b, p, fl - 0.004).reverse(); b.extrude(O, 0.014, { at: [x - s * 0.007, 0, 0], rot: [0, 90, 0], mat: 'duct', bev: 0.003, smooth: 30 });
+      b.group([x, 0, 0], [0, s * 90, 0], () => { const k = min(w, H) * 0.34; b.box(k, 0.022, 0.022, { at: [0, 0, 0.03], mat: 'flange', bev: 0.005 }); for (const u of [1, -1]) b.box(0.022, 0.022, 0.034, { at: [u * (k / 2 - 0.011), 0, 0.015], mat: 'flange', bev: 0 }); });
+    };
+    /* Raised panel that stiffens one flat side of a section. */
+    const panel = (a, c, o) => { const k = min(a, c) * 0.035, x = a / 2, y = c / 2; if (min(a, c) > 0.06) b.push([[-x, -y, 0], [x, -y, 0], [x, y, 0], [-x, y, 0], [0, 0, k]], [{ v: [0, 1, 4] }, { v: [1, 2, 4] }, { v: [2, 3, 4] }, { v: [3, 0, 4] }], Object.assign({ mat: 'duct', smooth: 1 }, o)); };
+    const sideVent = (x, a, s) => {
+      const c = rect ? min(H * 0.62, 0.45) : min(w * 0.5, 0.45), f = min(0.03, c * 0.16), face = W + 0.022, deep = face - (rect ? W : sqrt(W * W - (c / 2) ** 2)) + 0.008, O = { mat: 'grille', bev: 0.004 };
+      b.group([x, 0, s * face], [0, s > 0 ? 0 : 180, 0], () => {
+        for (const u of [1, -1]) { b.box(a, f, deep, Object.assign({ at: [0, u * (c - f) / 2, -deep / 2] }, O)); b.box(f, c - f * 2, deep, Object.assign({ at: [u * (a - f) / 2, 0, -deep / 2] }, O)); }
+        quad(b, a - f, c - f, { at: [0, 0, 0.002 - 0.022], mat: 'dark' }); b.group([0, 0, -0.009], null, () => { const n = max(2, round((c - f * 2) / 0.06)); for (let i = 0; i < n; i++) b.box(a - f * 2, 0.005, 0.024, { at: [0, (c - f * 2) * ((i + 0.5) / n - 0.5), 0], rot: [40, 0, 0], mat: 'grille', bev: 0 }); });
+        for (const u of [1, -1]) for (const v of [1, -1]) b.stud(0.006, [u * (a - f) / 2, v * (c - f) / 2, 0], 'z', { mat: 'bolt' });
+      });
+    };
+    const mount = x => {
+      const z = W + 0.075, t = 0.04; if (!rect) ductShell(b, p, [across(x - 0.03), across(x + 0.03)], { grow: 0.008, inner: 0, solid: true, mat: 'mount' });
+      if (p.mount === 'stand') {
+        b.box(t, t, z * 2 + t, { at: [x, -H / 2 - t / 2, 0], mat: 'mount', bev: 0.005 });
+        for (const s of [1, -1]) { b.box(t, p.h - t + 0.002, t, { at: [x, -H / 2 - t - (p.h - t) / 2, s * z], mat: 'mount', bev: 0.005 }); b.box(0.13, 0.014, 0.13, { at: [x, -cy + 0.007, s * z], mat: 'mount', bev: 0.003 }); for (const u of [1, -1]) b.stud(0.009, [x + u * 0.045, -cy + 0.014, s * z], 'y', { mat: 'bolt' }); }
+        if (p.h > 0.9) b.box(t * 0.8, t * 0.8, z * 2, { at: [x, -cy + p.h * 0.35, 0], mat: 'mount', bev: 0.004 });
+      } else {
+        b.box(t, t, z * 2 + t, { at: [x, -H / 2 - t / 2, 0], mat: 'mount', bev: 0.005 });
+        for (const s of [1, -1]) { const L = H + p.rod + t + 0.03; b.cyl(0.009, L, b.seg(7, 5), { at: [x, -H / 2 - t - 0.03 + L / 2, s * z], mat: 'bolt', bev: 0 }); b.cyl(0.018, 0.014, 6, { at: [x, -H / 2 - t - 0.007, s * z], mat: 'bolt', bev: 0.002, smooth: 25 }); b.box(0.09, 0.014, 0.09, { at: [x, H / 2 + p.rod - 0.007, s * z], mat: 'mount', bev: 0.003 }); }
+      }
+    };
+    /* Straight run from xa to xb at the height of the duct's middle. ea, eb: 'end' or 'joint'. side is where its vents face. */
+    const run = (xa, xb, ea, side) => {
+      const L = xb - xa, n = max(1, round(L / p.sec)), s = L / n, c = min(p.vents, n), V = new Set(Array.from({ length: c }, (_, j) => floor((j + 0.5) * n / c)));
+      for (let i = 0; i < n; i++) {
+        const x = xa + s * (i + 0.5), tint = q.sym(1), a = min(s * 0.5, 0.7), vent = V.has(i) && s > 0.25; ductShell(b, p, [across(x - s / 2), across(x + s / 2)], { solid, open: true, tint });
+        if (i) joint(xa + s * i); if (vent) sideVent(x, a, side);
+        if (b.detail && rect) { const m = s - 0.09; for (const u of [1, -1]) { b.group([x, u * H / 2, 0], [-u * 90, 0, 0], () => panel(m, w - 0.05, { tint })); if (!vent || u !== side) b.group([x, 0, u * W], [0, u > 0 ? 0 : 180, 0], () => panel(m, H - 0.05, { tint })); } }
+        if (b.detail && !rect) { const m = max(1, round(s / [1, 0.24, 0.16][b.detail])); for (let j = 0; j < m; j++) { const g = x - s / 2 + s * (j + 0.5) / m; if (!vent || abs(g - x) > a / 2 + 0.02) ductShell(b, p, [across(g - 0.012), across(g + 0.012)], { grow: 0.006, inner: 0, solid: true, tint }); } }
+      }
+      if (ea === 'end') end(xa, -1); else joint(xa); end(xb, 1);
+      if (p.mount !== 'none') { const m = ea === 'end' || L > 1.5 ? max(2, round(L / 2.6) + 1) : 1, d = clamp(s * 0.13, 0.075, 0.2); for (let j = 0; j < m; j++) { const i = m > 1 ? round(j * (n - 1) / (m - 1)) : n - 1, last = j === m - 1; mount(xa + s * (last ? i + 1 : i) + (last ? -d : d)); } }
+    };
+
+    b.group([0, cy, 0], null, () => {
+      if (p.plan === 'straight') run(-l / 2, l / 2, 'end', 1);
+      if (p.plan === 'cross') {
+        // Four arms. Their inner ends are cut at 45 degrees, so they meet along clean seams.
+        const x0 = W + 0.08, X = max(l / 2, x0 + 0.3);
+        for (const [deg, side] of [[0, 1], [90, 1], [180, -1], [270, -1]]) b.group([0, 0, 0], [0, deg, 0], () => { ductShell(b, p, [(z, y) => [abs(z), y, z], across(x0)], { solid, open: true }); run(x0, X, 'joint', side); });
+      }
+      if (p.plan === 'turn') {
+        // l is the size of the corner on its outside, along both legs.
+        const R0 = W + max(0.08, w * 0.3), far = R0 + W, X = max(l - far, 0.3), m = [3, 5, 9][b.detail];
+        b.group([(X - far) / 2, 0, (far - X) / 2], null, () => {
+          ductShell(b, p, Array.from({ length: m + 1 }, (_, i) => { const a = PI / 2 * i / m; return (z, y) => [sin(a) * (R0 - z), y, -cos(a) * (R0 - z)]; }), { solid, open: true });
+          b.group([0, 0, -R0], [0, 180, 0], () => run(0, X, 'joint', -1)); b.group([R0, 0, 0], [0, -90, 0], () => run(0, X, 'joint', -1));
+        });
+      }
+    });
     PS.drop(b);
   }
 });
