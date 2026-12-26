@@ -29,7 +29,7 @@ It works straight from disk. To host it, copy the folder to any static server.
 - The same seed and settings always give the same mesh.
 - Vertex colors are linear in GLB. In FBX they follow the "Color values for" setting,
   because programs read plain FBX color numbers differently.
-- Moving parts (lids, doors, levers, spikes, blades) can be exported as child objects with
+- Moving parts (lids, doors, valve wheels) can be exported as child objects with
   their pivot on the hinge.
 - The collision hull is one convex mesh named `UCX_<name>_00`.
 

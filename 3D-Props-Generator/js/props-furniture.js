@@ -1,4 +1,4 @@
-/* Furniture: table, chair, sofa, bed, bookshelf, drawers, lamp, park bench */
+/* Furniture: table, chair, sofa, bed, bookshelf, drawers, lamp, park bench, lantern */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp, ball } = PS;
@@ -10,6 +10,25 @@ const cushion = (b, w, h, d, o) => b.pillow(w, h, d, 3 + b.detail, Object.assign
 /* Tapered leg from the floor to height h, leaning outward by (sx, sz) degrees. */
 const leg = (b, h, r, x, z, lean, o) => b.group([x, h, z], [z > 0 ? -lean : lean, 0, x > 0 ? lean : -lean], () => { const L = h / cos(lean * PI / 180) / cos(lean * PI / 180); if (o && o.square) b.box(r * 2, L, r * 2, Object.assign({ at: [0, -L / 2, 0], rot: [180, 0, 0], top: [0.7, 0.7], bev: r * 0.25 }, o)); else b.cyl(r * 0.62, L, b.seg(9, 6), Object.assign({ at: [0, -L / 2, 0], r2: r, bev: r * 0.12 }, o)); });
 PS.cushion = cushion; PS.leg = leg; // used by props-home.js
+
+prop({
+  id: 'lantern', name: 'Lantern', cat: 'Furniture', style: { wonk: 0.1, taper: -0.04 },
+  params: [R('h', 'Height', 0.2, 1, 0.05, 0.45, 'm'), R('w', 'Width', 0.4, 0.9, 0.05, 0.56), R('sides', 'Sides', 4, 8, 1, 6), S('post', 'Mount', { none: 'None', post: 'On a post', chain: 'Hanging chain' }, 'none'), T('bars', 'Cross bars', true)],
+  colors: { frame: ['Frame', '#3d434c', 0.5, 0.6], roof: ['Roof', '#59616d', 0.5, 0.6], glass: ['Light', '#ffc65a', 0.3, 0, 1.6], ring: ['Ring', '#d9a441', 0.35, 0.8], wood: ['Post', '#96643a', 0.9], woodDark: ['Grain', '#50301a', 0.95] },
+  make(b, p) {
+    const { h } = p, r = h * p.w / 2, n = p.sides, ph = 180 / n, all = () => {
+      const y0 = h * 0.12, y1 = h * 0.66, S1 = { smooth: 15, phase: ph };
+      b.cyl(r, h * 0.05, n, Object.assign({ at: [0, h * 0.025, 0], mat: 'frame', bev: h * 0.012 }, S1)); b.cyl(r * 0.86, h * 0.07, n, Object.assign({ at: [0, h * 0.082, 0], mat: 'roof', bev: h * 0.01 }, S1)); b.cyl(r * 0.7, y1 - y0, n, Object.assign({ at: [0, (y0 + y1) / 2, 0], mat: 'glass', bev: 0 }, S1));
+      for (let i = 0; i < n; i++) { const a = PI * 2 * i / n + PI / n; b.box(h * 0.045, y1 - y0 + h * 0.01, h * 0.045, { at: [sin(a) * r * 0.74, (y0 + y1) / 2, cos(a) * r * 0.74], rot: [0, a * 180 / PI, 0], mat: 'frame', bev: h * 0.008 }); }
+      if (p.bars) for (const k of [0.36, 0.7]) b.lathe([[r * 0.76, -h * 0.011], [r * 0.76, h * 0.011], [r * 0.69, h * 0.011], [r * 0.69, -h * 0.011]], n, Object.assign({ closed: true, at: [0, lerp(y0, y1, k), 0], mat: 'frame' }, S1));
+      b.cyl(r * 0.88, h * 0.04, n, Object.assign({ at: [0, y1 + h * 0.015, 0], mat: 'frame', bev: h * 0.01 }, S1)); b.lathe([[r * 1.1, 0], [r * 1.12, h * 0.025, 1], [r * 0.98, h * 0.045], [r * 0.42, h * 0.17], [r * 0.34, h * 0.175]], n, Object.assign({ at: [0, y1 + h * 0.03, 0], mat: 'roof' }, S1)); b.cyl(r * 0.26, h * 0.06, n, Object.assign({ at: [0, y1 + h * 0.225, 0], mat: 'frame', bev: h * 0.01 }, S1));
+      b.ring(h * 0.055, h * 0.012, b.seg(12, 8), b.detail ? 5 : 4, { at: [0, y1 + h * 0.3, 0], rot: [90, 0, 0], mat: 'ring' });
+    };
+    if (p.post === 'post') { const H = h * 3.4, X = h * 0.62, top = H - h * 0.24; b.plank(H, h * 0.17, h * 0.17, { at: [-X, H / 2, 0], rot: [0, 0, 90], mat: 'wood', both: true, bev: h * 0.025 }); b.plank(X * 1.7, h * 0.13, h * 0.13, { at: [-X * 0.35, top, 0], mat: 'wood', both: true, bev: h * 0.02 }); b.plank(X * 0.95, h * 0.09, h * 0.09, { at: [-X * 0.62, top - X * 0.38, 0], rot: [0, 0, 45], mat: 'wood', both: true, bev: h * 0.015 }); b.box(h * 0.3, h * 0.1, h * 0.3, { at: [-X, h * 0.05, 0], mat: 'frame', bev: h * 0.02 }); b.group([0, top - h * 0.065 - h * 1.01, 0], null, all); }
+    else if (p.post === 'chain') { all(); const c = 7, k = h * 0.085; for (let i = 0; i < c; i++) b.ring(k * 0.5, k * 0.15, b.detail === 2 ? 10 : 6, 4, { at: [0, h * 1.055 + i * k * 1.18, 0], rot: [90, i % 2 ? 0 : 90, 0], phase: 0, scale: [1, 1, 1.5], mat: 'frame' }); }
+    else all();
+  }
+});
 
 prop({
   id: 'table', name: 'Table', cat: 'Furniture',

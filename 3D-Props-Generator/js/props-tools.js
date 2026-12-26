@@ -1,9 +1,41 @@
 /* Tools: hammer, axe, pickaxe, shovel, wrench, screwdriver, hand saw, power drill, toolbox, bucket,
- * crowbar, knife, anvil, scissors, pliers, pipe wrench. The ladder is in props-gameplay.js. */
+ * crowbar, knife, anvil, scissors, pliers, pipe wrench, ladder */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp, POSE, pose, ball, sheet } = PS;
 const { min, max, sin, cos, PI, round, abs, hypot, pow } = Math;
+
+/* Shows a ladder control only for one ladder type. */
+const on = (kind, param) => Object.assign(param, { when: p => p.kind === kind });
+/* Folding ladder: a front frame with flat steps and a hinged back frame. */
+const stepLadder = (b, p) => {
+  const M = p.type === 'metal', a = p.spread / 2, ca = cos(a * PI / 180), H = p.h - (p.tray ? 0.03 : 0), L = H / ca, w0 = p.w * 0.72, w1 = p.w * 1.12, n = max(1, Math.floor((p.h - 0.12) / p.gap)), rail = M ? 0.03 : 0.036, rd = M ? 0.065 : 0.07, m = M ? 'metal' : 'wood', half = y => lerp(w0, w1, y / L) / 2; // y runs down from the hinge
+  const frame = (steps, sgn) => {
+    const g = Math.atan2((w1 - w0) / 2, L) * 180 / PI, R0 = L / cos(g * PI / 180) - 0.012; for (const s of [1, -1]) b.group([s * half(0), 0, 0], [0, 0, s * g], () => { if (M) b.box(rail, R0, rd, { at: [0, -R0 / 2, 0], mat: m, bev: 0.008 }); else b.plank(R0, rd, rail, { at: [0, -R0 / 2, 0], rot: [90, 0, 90], mat: m, both: true, bev: 0.009, wonk: 0.2 }); b.box(rail * 1.5, 0.05, rd * 1.25, { at: [0, -R0 + 0.016, 0], mat: 'foot', bev: 0.01 }); });
+    for (let i = 0; i < n; i++) { const v = p.gap * (i + 1), y = (p.h - v) / ca; if (y < 0.07 || y > L - 0.05) continue; const W = half(y) * 2 - rail * 0.6, f = b.fork(); b.group([0, -(y - (p.h - H) / ca), 0], [sgn * a, 0, 0], () => { if (steps) { b.box(W, 0.028, 0.105, { at: [0, 0, sgn * -0.004], mat: 'rung', tint: f.sym(0.8), bev: 0.007 }); if (b.detail && M) for (const z of [-0.03, 0, 0.03]) PS.quad(b, W * 0.84, 0.006, { at: [0, 0.0148, z + sgn * -0.004], rot: [-90, 0, 0], mat: 'foot' }); if (b.detail) for (const s of [1, -1]) b.box(0.014, 0.05, 0.05, { at: [s * (W / 2 - 0.012), -0.034, 0], mat: 'metal', bev: 0 }); } else if (i % 2 === 0) b.box(W, 0.045, 0.022, { mat: m, bev: 0.006 }); }); }
+  };
+  b.group([0, H, 0.014], [-a, 0, 0], () => frame(true, 1)); b.moving('BackFrame', [0, H, -0.014], [a, 0, 0], () => { frame(p.both, -1); });
+  for (const s of [1, -1]) { b.cyl(0.022, 0.03, b.seg(12, 8), { at: [s * (w0 / 2 + 0.018), H - 0.012, 0], rot: [0, 0, 90], mat: 'metal', bev: 0.005 }); if (p.spread > 6) { const y = H * 0.52, z = (H - y) * Math.tan(a * PI / 180), x = s * (half((H - y) / ca) + rail * 0.75); b.box(0.008, 0.024, z * 2 + 0.05, { at: [x, y, 0], mat: 'metal', bev: 0 }); b.cyl(0.014, 0.014, 8, { at: [x, y, 0], rot: [0, 0, 90], mat: 'metal', bev: 0.002 }); } }
+  if (p.tray) b.box(w0 + 0.09, 0.045, 0.2, { at: [0, p.h - 0.0225, 0], mat: 'cap', bev: 0.012 }); else b.box(w0 - 0.01, 0.05, 0.05, { at: [0, H - 0.03, 0], mat: 'cap', bev: 0.01 });
+  PS.drop(b);
+};
+prop({
+  id: 'ladder', name: 'Ladder', cat: 'Tools', style: { wonk: 0.5, wear: 0.4 },
+  params: [S('kind', 'Type', { standard: 'Standard', step: 'Step ladder' }, 'standard'), R('h', 'Height', 0.6, 5, 0.1, 2.4, 'm'), R('w', 'Width', 0.3, 0.9, 0.05, 0.5, 'm'), R('gap', 'Step spacing', 0.18, 0.5, 0.02, 0.3, 'm'), S('type', 'Material', { wood: 'Wood', metal: 'Metal' }, 'wood'),
+    on('step', R('spread', 'Opened', 0, 50, 1, 34, '°')), on('step', T('tray', 'Top step', true)), on('step', T('both', 'Steps on both sides', false)),
+    on('standard', R('missing', 'Missing rungs', 0, 3, 1, 0)), on('standard', R('lean', 'Lean', 0, 35, 1, 12, '°')), on('standard', T('ties', 'Rope ties', true))],
+  colors: { wood: ['Rails', '#a8713d', 0.9], rung: ['Rungs', '#cf9c60', 0.9], woodDark: ['Grain', '#54331a', 0.95], metal: ['Metal', '#99a1a8', 0.4, 0.8], rope: ['Rope and rubber feet', '#dfc897', 0.95], cap: ['Top step', '#d8472f', 0.6], foot: ['Step ladder feet', '#2d3237', 0.85] },
+  make(b, p) {
+    if (p.kind === 'step') { stepLadder(b, p); return; }
+    const { h, w } = p, M = p.type === 'metal', q = b.fork(), n = max(2, Math.floor((h - 0.2) / p.gap)), gone = new Set(); for (let i = 0; i < p.missing; i++) gone.add(q.int(1, n - 1)); const L = h, o = (h - (n - 1) * p.gap) / 2;
+    b.group([0, 0, 0], [-p.lean, 0, 0], () => {
+      for (const s of [1, -1]) if (M) { b.box(0.035, L, 0.07, { at: [s * w / 2, L / 2, 0], mat: 'metal', bev: 0.009 }); b.box(0.055, 0.05, 0.09, { at: [s * w / 2, 0.025, 0], mat: 'rope', bev: 0.012 }); } else b.plank(L, 0.07, 0.055, { at: [s * w / 2, L / 2, 0], rot: [0, 0, 90], both: true, bev: 0.013 });
+      for (let i = 0; i < n; i++) { const y = o + i * p.gap, f = b.fork(), k = b.wonk; if (gone.has(i)) { if (!M) for (const s of [1, -1]) b.lathe([[0.022, 0], [0.021, 0.05], [0.008, 0.085]], b.seg(8, 6), { at: [s * w / 2, y, 0], rot: [0, 0, s * 90], mat: 'rung', caps: 'top', smooth: 40 }); continue; }
+        if (M) b.cyl(0.018, w, b.seg(8, 6), { at: [0, y, 0], rot: [0, 0, 90], mat: 'metal', bev: 0, tint: 0.5 }); else { b.cyl(0.024 * (1 + f.sym(0.12) * k), w + 0.13, b.seg(8, 6), { at: [0, y, 0], rot: [0, f.sym(2) * k, 90 + f.sym(2.5) * k], mat: 'rung', tint: f.sym(1), bev: 0.006 }); if (p.ties && b.detail) for (const s of [1, -1]) for (const e of [1, -1]) b.ring(0.047, 0.0085, 8, 4, { at: [s * w / 2, y, 0], rot: [0, 0, e * 42], mat: 'rope', smooth: 80, scale: [1.05, 1, 0.9] }); } }
+    }); PS.drop(b);
+  }
+});
+
 const HANDLE = { wood: ['Handle', '#c08347', 0.85], grip: ['Grip', '#c4392f', 0.8] };
 
 /* Oval wooden handle from y = 0 to l, with a swollen end and an optional rubber or cord grip. */

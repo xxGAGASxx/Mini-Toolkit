@@ -1,4 +1,4 @@
-/* Obstacles: concrete barrier, traffic cone, barricade, bollards, tank trap, sandbags, spike trap, saw blade.
+/* Obstacles: concrete barrier, traffic cone, barricade, bollards.
  * The wooden fence and brick wall here appear under Walls. */
 (function () {
 'use strict';
@@ -99,46 +99,6 @@ prop({
 });
 
 prop({
-  id: 'hedgehog', name: 'Tank trap', cat: 'Gameplay', style: { wonk: 0.3 },
-  params: [R('l', 'Beam length', 0.8, 2.6, 0.1, 1.6, 'm'), R('s', 'Beam size', 0.08, 0.3, 0.01, 0.16, 'm'), R('web', 'Steel thickness', 0.12, 0.4, 0.02, 0.2), T('plates', 'Gusset plates', true), T('wire', 'Barbed wire', false)],
-  colors: { steel: ['Beams', '#8a5a44', 0.7, 0.5], plate: ['Plates', '#6d4333', 0.65, 0.5], bolt: ['Bolts', '#a9a39b', 0.45, 0.8], wire: ['Wire', '#7f868c', 0.45, 0.8] },
-  make(b, p) {
-    const { l, s } = p, t = s * p.web * 0.5, h = s / 2, w = s / 2;
-    const I = [[-w, -h], [w, -h], [w, -h + t * 2], [t, -h + t * 2], [t, h - t * 2], [w, h - t * 2], [w, h], [-w, h], [-w, h - t * 2], [-t, h - t * 2], [-t, -h + t * 2], [-w, -h + t * 2]];
-    b.group([0, l * 0.5, 0], [-45, 0, 35.26], () => { // stand the three axes on their tips
-      const o = s * 0.52; [[[o, 0, o], [0, 0, 0]], [[-o, o, 0], [0, 90, 0]], [[0, -o, -o], [90, 0, 0]]].forEach(([at, rot], i) => {
-        const q = b.fork(); b.group(at, rot, () => { b.extrude(I, l, { mat: 'steel', tint: q.sym(1), bev: t * 0.35, rot: [0, 0, i * 90] }); });
-      });
-      if (p.plates) { b.box(s * 2.3, s * 2.3, t * 1.4, { at: [0, 0, s * 1.05 + t], mat: 'plate', bev: t * 0.4 }); b.box(t * 1.4, s * 2.3, s * 2.3, { at: [s * 1.05 + t, 0, 0], mat: 'plate', bev: t * 0.4 }); b.box(s * 2.3, t * 1.4, s * 2.3, { at: [0, s * 1.05 + t, 0], mat: 'plate', bev: t * 0.4 });
-        for (const u of [-1, 1]) for (const v of [-1, 1]) { const k = s * 0.85, d = s * 1.05 + t * 1.7; b.stud(s * 0.13, [u * k, v * k, d], 'z', { mat: 'bolt' }); b.stud(s * 0.13, [d, u * k, v * k], 'x', { mat: 'bolt' }); b.stud(s * 0.13, [u * k, d, v * k], 'y', { mat: 'bolt' }); } }
-    });
-    if (p.wire) { const A = [], n = 30 + b.detail * 20, R0 = l * 0.3; for (let i = 0; i <= n; i++) { const a = i / n * PI * 6; A.push([cos(a) * R0 * (1 + 0.12 * sin(a * 2.3)), l * lerp(0.28, 0.72, i / n), sin(a) * R0 * (1 + 0.1 * cos(a * 1.7))]); } b.sweep(A, 0.008, 3, { mat: 'wire' }); for (let i = 1; i < n; i += b.detail ? 2 : 3) b.group(A[i], [i * 40, i * 77, 0], () => { b.box(0.07, 0.006, 0.006, { mat: 'wire', bev: 0 }); b.box(0.006, 0.07, 0.006, { mat: 'wire', bev: 0 }); }); }
-    PS.drop(b);
-  }
-});
-
-prop({
-  id: 'sandbags', name: 'Sandbags', cat: 'Gameplay', style: { wonk: 0.7, tint: 0.7, grad: 0.5 },
-  params: [R('n', 'Bags per row', 1, 9, 1, 4), R('rows', 'Rows', 1, 7, 1, 4), R('w', 'Bag length', 0.3, 0.9, 0.05, 0.56, 'm'), R('h', 'Bag height', 0.1, 0.3, 0.01, 0.17, 'm'), S('shape', 'Shape', { wall: 'Wall', pyramid: 'Pyramid' }, 'wall'), R('curve', 'Curve', 0, 180, 5, 0, '°'), T('ties', 'Tied ends', true)],
-  colors: { bag: ['Bags', '#c9ae7c', 0.95], tie: ['Ends and seams', '#a48856', 0.95] },
-  make(b, p) {
-    const { w, h } = p, d = w * 0.62, L = w * 0.93, arc = p.curve * PI / 180, Rr = arc ? L * p.n / arc : 0, N = [2, 3, 5][b.detail];
-    for (let y = 0; y < p.rows; y++) {
-      const pyr = p.shape === 'pyramid', n = pyr ? p.n + p.rows - 1 - y : p.n, off = pyr ? 0 : (y % 2 ? 0.5 : 0) - 0.25;
-      for (let i = 0; i < n; i++) {
-        const q = b.fork(), u = (i - (n - 1) / 2 + off) * L, a = arc ? u / Rr : 0, k = b.wonk;
-        const at = arc ? [sin(a) * Rr, y * h * 0.9 + h / 2, cos(a) * Rr - Rr] : [u, y * h * 0.9 + h / 2, q.sym(0.025) * k];
-        const s = q.range(0.94, 1.05); b.group(at, [q.sym(3) * k, a * 180 / PI + q.sym(6) * k, q.sym(3) * k], () => {
-          b.pillow(w * 1.08 * s, h * 1.2, d * 1.06 * s, N, { round: 0.6, mat: 'bag', tint: q.sym(1), fn: (v, o) => { v[1] -= (1 - o[0] * o[0]) * (1 - o[2] * o[2]) * h * 0.02; const z = PS.noise(v[0] * 7 + i * 3, v[1] * 7 + y * 5, v[2] * 7, b.seed) * 0.02 * k; v[1] += z; v[2] += z; } });
-          if (p.ties) { const e = q.chance(0.5) ? 1 : -1; b.box(w * 0.09, h * 0.3, d * 0.34, { at: [e * w * 0.53 * s, q.sym(0.01), 0], mat: 'tie', top: [0.8, 0.9], bev: h * 0.06 }); if (b.detail) b.box(w * 0.9, h * 0.035, h * 0.05, { at: [0, -h * 0.02, d * 0.485 * s], mat: 'tie', bev: 0 }); }
-        });
-      }
-    }
-    PS.drop(b);
-  }
-});
-
-prop({
   id: 'fence', name: 'Wooden fence', cat: 'Walls', style: { wonk: 0.7, wear: 0.5 },
   params: [R('l', 'Length', 0.8, 10, 0.1, 2.4, 'm'), R('h', 'Height', 0.5, 2.4, 0.05, 1.1, 'm'), S('type', 'Type', { picket: 'Pickets', rail: 'Ranch rails', palisade: 'Sharpened logs', board: 'Closed boards' }, 'picket'), ...PS.PLAN, R('gap', 'Density', 0.4, 1.6, 0.1, 1), R('posts', 'Posts', 2, 6, 1, 3), R('missing', 'Missing boards', 0, 1, 0.05, 0.1)],
   colors: { wood: ['Boards', '#c6925a', 0.9], frame: ['Posts and rails', '#98683a', 0.9], woodDark: ['Grain', '#55341b', 0.95], cut: ['Cut wood', '#e3bd88', 0.9], metal: ['Nails', '#6a7077', 0.5, 0.8] },
@@ -198,41 +158,4 @@ function brickRun(b, p, K) {
     if (p.rubble && p.broken > 0.1 && !p.cap) { const c = round(3 + p.broken * 6); for (let i = 0; i < c; i++) { const s = q.range(0.5, 1), side = q.chance(0.7) ? 1 : -1; b.box(bl * s, H * 0.85, d * 0.5, { at: [q.sym(l * 0.45), H * 0.38, side * (d * 0.8 + q.next() * 0.25)], rot: [q.sym(12), q.range(0, 180), q.sym(14)], mat: q.chance(0.5) ? 'brick' : 'brick2', tint: q.sym(1), bev: 0.012 * p.brick }); } }
 }
 
-prop({
-  id: 'spikes', name: 'Spike trap', cat: 'Gameplay', style: { wonk: 0.3, wear: 0.3 },
-  params: [R('w', 'Width', 0.4, 2.4, 0.1, 1.2, 'm'), R('d', 'Depth', 0.4, 2.4, 0.1, 1.2, 'm'), R('nx', 'Spikes across', 1, 8, 1, 4), R('nz', 'Spikes deep', 1, 8, 1, 4), R('len', 'Spike length', 0.15, 1, 0.05, 0.45, 'm'), R('out', 'Extended', 0, 1, 0.05, 1), R('sides', 'Spike sides', 3, 12, 1, 8)],
-  colors: { stone: ['Frame', '#8d8a86', 0.9], floor: ['Plate', '#5f6268', 0.6, 0.5], spike: ['Spikes', '#cdd3d8', 0.3, 0.9], tip: ['Tips', '#c94a3a', 0.4, 0.4], hole: ['Holes', '#23262a', 1], metal: ['Bolts', '#a5a094', 0.45, 0.8] },
-  make(b, p) {
-    const { w, d } = p, f = 0.12, h = 0.12, q = b.fork(), iw = w - f * 2, id = d - f * 2;
-    for (const s of [1, -1]) { b.box(w, h, f, { at: [0, h / 2, s * (d / 2 - f / 2)], mat: 'stone', tint: q.sym(1), bev: 0.018 }); const n = max(1, round(id / 0.45)); for (let i = 0; i < n; i++) b.box(f, h * (1 + q.sym(0.06) * b.wonk), id / n - 0.006, { at: [s * (w / 2 - f / 2), h / 2, -id / 2 + id / n * (i + 0.5)], mat: 'stone', tint: q.sym(1), bev: 0.018 }); }
-    b.box(iw + 0.02, 0.05, id + 0.02, { at: [0, h * 0.62, 0], mat: 'floor', bev: 0.004 }); const top = h * 0.62 + 0.025;
-    for (const x of [1, -1]) for (const z of [1, -1]) { b.stud(0.028, [x * (w / 2 - f / 2), h, z * (d / 2 - f / 2)], 'y', { seg: 6 }); b.stud(0.014, [x * (iw / 2 - 0.035), top, z * (id / 2 - 0.035)], 'y'); }
-    const sx = iw / p.nx, sz = id / p.nz, r = min(sx, sz) * 0.24, sg = max(3, round(p.sides * [0.75, 1, 1.5][b.detail]));
-    const each = fn => { for (let i = 0; i < p.nx; i++) for (let j = 0; j < p.nz; j++) fn(-iw / 2 + sx * (i + 0.5), -id / 2 + sz * (j + 0.5)); };
-    each((x, z) => { b.lathe([[r * 1.62, 0], [r * 1.5, 0.014, 1], [r * 1.2, 0.014], [r * 1.12, 0.002]], max(8, b.seg(10, 6)), { at: [x, top, z], mat: 'floor', caps: false, smooth: 30, tint: 1 }); b.decal(PS.circle(r * 1.15, max(8, b.seg(10, 6))), { at: [x, top + 0.0015, z], rot: [-90, 0, 0], mat: 'hole' }); });
-    b.moving('Spikes', [0, top + 0.003 - (1 - p.out) * (p.len + 0.004), 0], [0, 0, 0], () => each((x, z) => { const g = b.fork(), L = p.len * (1 + g.sym(0.1) * b.wonk); b.group([x, 0, z], [g.sym(3) * b.wonk * p.out, g.range(0, 360), g.sym(3) * b.wonk * p.out], () => b.lathe([[r, 0], [r * 0.9, L * 0.2], [r * 0.36, L * 0.72], [0, L]], sg, { mat: 'spike', caps: false, smooth: sg < 7 ? 20 : 65, slot: k => k === 2 ? 'tip' : 'spike', tint: g.sym(0.6) })); }));
-    if (p.out < 1) for (const x of b.parts) if (x.node) { const y = b.nodes[x.node].at[1]; for (const v of x.V) if (v[1] + y < 0.005) v[1] = 0.005 - y; }
-  }
-});
-
-prop({
-  id: 'saw', name: 'Saw blade', cat: 'Gameplay', style: { wonk: 0.1 },
-  params: [R('r', 'Blade radius', 0.2, 1.2, 0.05, 0.6, 'm'), R('teeth', 'Teeth', 6, 32, 1, 16), R('hook', 'Tooth hook', 0, 1, 0.05, 0.6), R('depth', 'Tooth depth', 0.05, 0.35, 0.01, 0.16), R('up', 'Raised', 0.05, 1, 0.05, 0.55), T('base', 'Slotted base', true), R('turn', 'Blade angle', 0, 90, 1, 0, '°')],
-  colors: { blade: ['Blade', '#c9d0d6', 0.28, 0.9], tooth: ['Teeth', '#eef2f4', 0.25, 0.9], hub: ['Hub', '#d8442f', 0.45, 0.3], metal: ['Bolts', '#767e86', 0.4, 0.8], base: ['Base', '#50565e', 0.6, 0.4], stripe: ['Warning paint', '#f4b52d', 0.6], hole: ['Slot', '#1d1f22', 1] },
-  make(b, p) {
-    const { r } = p, n = p.teeth, ri = r * (1 - p.depth), t = r * 0.035, O = [], I = [];
-    for (let i = 0; i < n; i++) { const a = PI * 2 * i / n, s = PI * 2 / n; O.push([cos(a) * ri, sin(a) * ri]); const k = a + s * lerp(0.5, 0.98, p.hook); O.push([cos(k) * r, sin(k) * r]); if (p.hook > 0.3) { const e = a + s * 0.99; O.push([cos(e) * ri * 1.02, sin(e) * ri * 1.02]); } }
-    const y = p.base ? 0.1 + r * (p.up * 2 - 1) * 0.98 : r, mk = () => b.moving('Blade', [0, y, 0], [0, 0, p.turn], () => {
-      b.extrude(O, t * 1.6, { mat: 'tooth', bev: t * 0.5, smooth: 30 });
-      for (const s of [1, -1]) b.group([0, 0, 0], [0, s > 0 ? 0 : 180, 0], () => {
-        b.cyl(ri * 0.93, t * 0.8, max(b.seg(24, 12), 10), { at: [0, 0, t], rot: [90, 0, 0], mat: 'blade', bev: t * 0.3 }); b.cyl(ri * 0.42, t * 1.6, b.seg(18, 10), { at: [0, 0, t * 1.8], rot: [90, 0, 0], mat: 'hub', bev: t * 0.5 }); b.cyl(ri * 0.17, t * 2.4, b.seg(12, 8), { at: [0, 0, t * 2.6], rot: [90, 0, 0], mat: 'metal', bev: t * 0.5 });
-        for (let i = 0; i < 5; i++) { const a = PI * 2 * i / 5; b.stud(ri * 0.05, [cos(a) * ri * 0.3, sin(a) * ri * 0.3, t * 2.6], 'z'); const u = a + 0.6, x = [ri * 0.53, ri * 0.83], w = 0.24; const D = []; for (let j = 0; j <= 3; j++) { const g = u - w + 2 * w * j / 3; D.push([cos(g) * x[1], sin(g) * x[1]]); } D.push([cos(u + w * 0.7) * x[0], sin(u + w * 0.7) * x[0]], [cos(u - w * 0.7) * x[0], sin(u - w * 0.7) * x[0]]); b.decal(D, { at: [0, 0, t * 1.4 + 0.0015], mat: 'metal' }); }
-      });
-    });
-    mk();
-    if (p.base) { const W = r * 2.5, D = max(0.34, r * 0.55), h = 0.1; b.box(W, h, D, { at: [0, h / 2, 0], mat: 'base', bev: 0.018 }); b.group([0, h + 0.0015, 0], [-90, 0, 0], () => { b.decal([[-r * 1.05, -t * 3.6], [r * 1.05, -t * 3.6], [r * 1.05, t * 3.6], [-r * 1.05, t * 3.6]], { mat: 'hole' }); for (const s of [1, -1]) { const g = D / 2 - t * 3.6 - 0.05; if (g > 0.03) PS.stripes(b, W - 0.06, g, max(4, round(W * 5)), { at: [0, s * (t * 3.6 + 0.012 + g / 2), 0], mat: 'stripe' }); } });
-      for (const x of b.parts) if (x.node) x.F = x.F.filter(f => f.v.some(i => x.V[i][1] * cos(p.turn * PI / 180) + x.V[i][0] * sin(p.turn * PI / 180) + y > 0.01)); for (const x of [1, -1]) for (const z of [1, -1]) b.stud(0.022, [x * (W / 2 - 0.035), h, z * (D / 2 - 0.035)], 'y', { seg: 6 });
-      const c = cos(p.turn * PI / 180), s = sin(p.turn * PI / 180); for (const x of b.parts) if (x.node) for (const v of x.V) { const Y = v[0] * s + v[1] * c + y; if (Y < 0.004) { const k = 0.004 - Y; v[0] += k * s; v[1] += k * c; } } }
-  }
-});
 })();
