@@ -1,6 +1,6 @@
 /* Industrial: pipeline, ventilation pipes, steel beams, conveyor, generator, vent fan, control panel, storage tank,
  * warehouse shelf, IBC tank, fuse box, trash bags, wheelbarrow, hand truck,
- * cement bags, gas tank */
+ * cement bags, gas tank, antenna, solar panel */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp, ball, quad, circle, loft } = PS;
@@ -598,6 +598,356 @@ prop({
       const m = floor((y - 0.1) / 0.28); for (let i = 0; i < m; i++) b.cyl(t * 0.8, w * 2, sd, { at: [X0, 0.24 + i * (y - 0.24) / m, 0], rot: [90, 0, 0], mat: 'walk', bev: 0 });
       b.box(L, 0.02, w * 2, { at: [(X0 + xe) / 2, y - 0.004, 0], mat: 'grate', bev: 0 }); if (b.detail) { const c = max(4, round(L / 0.22)); for (let i = 0; i < c; i++) b.box(0.02, 0.008, w * 1.9, { at: [X0 + L * (i + 0.5) / c, y + 0.01, 0], mat: 'grate', bev: 0, tint: 1 }); } for (const x of [-x1 * 0.85, min(xe - 0.1, -0.1)]) b.box(0.06, 0.14, w * 1.4, { at: [x, y - 0.075, 0], mat: 'frame', bev: 0 }); }
     if (!p.pipe) PS.drop(b);
+  }
+});
+
+/* ---------- antennas ---------- */
+/* Straight rod between two points. Its ends are left open, so they belong inside other parts. */
+const rod = (b, a, c, r, mat, side) => b.sweep([a, c], r, side || 4, { mat, open: true });
+/* Foot of leg i of n at distance r from the axis. One face of the mast looks at +z. */
+const legAt = (n, i, r, y) => { const a = PI * 2 * (i + 0.5) / n; return [sin(a) * r, y, cos(a) * r]; };
+/* Heights from y0 to y1 in steps of about step(y). */
+const joints = (y0, y1, step) => { const P = [y0]; let y = y0; while (y < y1 - 1e-6 && P.length < 70) P.push(y += step(y)); const k = (y1 - y0) / (y - y0); return P.map(v => y0 + (v - y0) * k); };
+/* The same, with a joint on every edge between two of the BANDS paint bands of a tower of height h. */
+const BANDS = 7, bandJoints = (h, y0, y1, step) => { const E = [y0]; for (let i = 1; i < BANDS; i++) { const y = h * i / BANDS; if (y > y0 + h * 0.01 && y < y1 - h * 0.01) E.push(y); } E.push(y1); return E.slice(1).reduce((P, y, i) => P.concat(joints(E[i], y, step).slice(1)), [y0]); };
+/* Lattice mast. ys: heights of its joints, rad(y): distance of the legs from the axis, skin(y): color at a height. */
+const truss = (b, n, ys, rad, o) => {
+  const m = ys.length - 1, tone = k => o.skin((ys[k] + ys[k + 1]) / 2), side = b.seg(6, 4);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0, j; k < m; k = j) {
+      for (j = k + 1; j < m && tone(j) === tone(k); j++);
+      const P = ys.slice(k, j + 1).map(y => legAt(n, i, rad(y), y)); // joints on a straight line are left out
+      b.sweep(P.filter((v, e) => !e || e === P.length - 1 || abs((v[0] - P[e - 1][0]) / (v[1] - P[e - 1][1]) - (P[e + 1][0] - v[0]) / (P[e + 1][1] - v[1])) > 1e-6), o.leg, side, { mat: tone(k), up: [1, 0, 0] });
+    }
+    for (let k = 0; k < m; k++) {
+      const at = (j, e) => legAt(n, i + j, rad(ys[k + e]), ys[k + e]), s = tone(k), up = (k + i) % 2;
+      if (o.cross) { rod(b, at(0, 0), at(1, 1), o.bar, s); rod(b, at(1, 0), at(0, 1), o.bar * 0.88, s); } else rod(b, at(up, 0), at(1 - up, 1), o.bar, s);
+      rod(b, at(0, 1), at(1, 1), o.bar * 1.1, s); if (!k && o.sill) rod(b, at(0, 0), at(1, 0), o.bar * 1.1, s);
+    }
+  }
+};
+/* Dish that opens towards +z, with the middle of its back at the origin. ribs: number of seams and back ribs. */
+const DEEP = 0.26;
+const bowl = (b, r, o) => {
+  const k = [2, 4, 6][b.detail], t = r * 0.025, n = o.ribs ? o.ribs * [2, 3, 5][b.detail] : b.seg(18, 9), d = r * DEEP, P = [], z = u => u * u * d;
+  for (let i = 0; i <= k; i++) P.push([i / k * r, z(i / k)]); P.push([r, d + t, 1]); for (let i = k; i >= 0; i--) P.push([i / k * r * 0.965, z(i / k) + t]);
+  b.lathe(P, n, { rot: [90, 0, 0], mat: 'back', caps: false, smooth: 50, slot: i => (i > k + 1 ? 'dish' : 'back') });
+  if (o.ribs) {
+    for (let i = 0; i < o.ribs; i++) { const a = PI * 2 * i / o.ribs, line = (f, u0, dz) => Array.from({ length: k }, (_, j) => { const u = clamp((j + 1) / k, u0, f > 0.99 ? 0.97 : 1); return [sin(a) * u * r * f, -cos(a) * u * r * f, z(u) + dz]; }); if (b.detail) b.sweep(line(0.965, 0.12, t), r * 0.005, 4, { mat: 'seam', up: [0, 0, 1], open: true }); b.sweep([[sin(a) * r * 0.1, -cos(a) * r * 0.1, -r * 0.03], ...line(1, 0.12, -r * 0.012)], r * 0.02, 4, { mat: 'steel', up: [0, 0, 1] }); }
+    b.ring(r * 0.56, r * 0.022, n, 4, { at: [0, 0, z(0.56) - r * 0.02], rot: [90, 0, 0], mat: 'steel' });
+  }
+  if (o.feed === 'arm') { // receiver on an arm that starts under the rim
+    const C = [0, -r * 0.5, r * 0.98], P = [[0.5, 0.02], [0.86, 0.1], [1.05, 0.2], [1.1, 0.34], [1.02, 0.5], [0.5, 0.98]]; // round the rim, seen from the side
+    b.sweep(P.map(([y, z]) => [0, -y * r, z * r]), r * 0.035, b.seg(8, 5), { mat: 'steel', up: [1, 0, 0] });
+    b.group(C, [-152, 0, 0], () => { b.box(r * 0.13, r * 0.11, r * 0.24, { at: [0, 0, -r * 0.05], mat: 'body', bev: r * 0.02 }); b.cyl(r * 0.05, r * 0.14, b.seg(10, 7), { at: [0, 0, r * 0.12], rot: [90, 0, 0], mat: 'steel', bev: 0 }); b.cyl(r * 0.07, r * 0.07, b.seg(12, 8), { at: [0, 0, r * 0.2], rot: [90, 0, 0], mat: 'feed', r2: r * 0.095, bev: r * 0.01 }); });
+  } else {
+    const f = r * 0.86, m = o.ribs ? 4 : 3; for (let i = 0; i < m; i++) { const a = PI * 2 * i / m, u = 0.82; rod(b, [sin(a) * r * u, -cos(a) * r * u, z(u)], [sin(a) * r * 0.05, -cos(a) * r * 0.05, f], r * 0.018, 'steel'); }
+    b.cyl(r * 0.09, r * 0.15, b.seg(10, 6), { at: [0, 0, f], rot: [90, 0, 0], mat: 'feed', bev: r * 0.012 }); b.cyl(r * 0.05, r * 0.12, b.seg(8, 6), { at: [0, 0, f - r * 0.12], rot: [90, 0, 0], mat: 'steel', bev: 0 }); b.cyl(r * 0.1, r * 0.12, b.seg(10, 6), { at: [0, 0, t + r * 0.05], rot: [90, 0, 0], mat: 'steel', bev: r * 0.012 });
+  }
+};
+/* Closed relay drum with a domed cover towards +z and its back at the origin. */
+const drumDish = (b, r) => { const k = [2, 2, 4][b.detail], n = b.seg(18, 9), P = [[r * 0.3, 0], [r * 0.8, r * 0.12], [r, r * 0.3], [r, r * 0.86, 1], [r * 0.95, r * 0.9]]; for (let i = 1; i <= k; i++) { const a = PI / 2 * i / k; P.push([i === k ? 0 : cos(a) * r * 0.95, r * 0.9 + sin(a) * r * 0.16]); } b.lathe(P, n, { rot: [90, 0, 0], mat: 'back', caps: 'bottom', smooth: 45, slot: i => (i > 3 ? 'dish' : 'back') }); };
+/* Dish on an arm, on a pole or tower leg that stands at distance R from the axis in direction deg. gap: from there to its back. */
+const hung = (b, y, deg, R, gap, r, drum) => b.group([0, y, 0], [0, deg, 0], () => {
+  b.box(r * 0.3, r * 0.42, r * 0.2, { at: [0, 0, R], mat: 'steel', bev: r * 0.03 }); b.cyl(r * 0.085, gap + r * 0.08, b.seg(8, 5), { at: [0, 0, R + (gap + r * 0.08) / 2], rot: [90, 0, 0], mat: 'steel', bev: 0 });
+  b.group([0, 0, R + gap], null, () => (drum ? drumDish(b, r) : bowl(b, r, {})));
+});
+/* Sector panel on its own upright pipe, facing +z. */
+const sector = (b, w, h) => {
+  b.cyl(w * 0.15, h * 1.14, b.seg(8, 5), { mat: 'steel', bev: 0 }); b.box(w, h, w * 0.42, { at: [0, 0, w * 0.68], mat: 'panel', bev: w * 0.09 });
+  for (const s of [1, -1]) b.box(w * 0.36, w * 0.2, w * 0.56, { at: [0, s * h * 0.33, w * 0.26], mat: 'steel', bev: 0 });
+  if (b.detail) for (const s of [1, -1]) b.cyl(w * 0.08, w * 0.24, 6, { at: [s * w * 0.22, -h / 2 - w * 0.1, w * 0.68], mat: 'dark', bev: 0 });
+};
+/* Thin rod aerial that gets thinner in steps. */
+const whip = (b, h, r, mat) => { b.cyl(r * 1.7, h * 0.05, b.seg(9, 6), { at: [0, h * 0.025, 0], mat: 'steel', bev: r * 0.2 }); b.cyl(r, h * 0.55, b.seg(8, 5), { at: [0, h * 0.3, 0], mat: mat || 'white', bev: 0 }); b.cyl(r * 0.55, h * 0.43, b.seg(7, 5), { at: [0, h * 0.785, 0], mat: mat || 'white', bev: 0 }); };
+const lamp = (b, at, r) => b.group(at, null, () => { b.cyl(r, r * 0.7, b.seg(10, 6), { at: [0, r * 0.35, 0], mat: 'dark', bev: r * 0.1 }); ball(b, r * 0.82, { at: [0, r * 0.7, 0], from: 0, ry: 1.35, rings: 2 + b.detail, seg: 10, mat: 'light' }); });
+/* Ball of flat triangles. */
+const geodesic = (b, r, mat) => {
+  const t = (1 + sqrt(5)) / 2, V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(v => PS.mul(PS.norm(v), r)), mids = new Map(), F = [];
+  const mid = (i, j) => { const k = min(i, j) + '_' + max(i, j); if (!mids.has(k)) { mids.set(k, V.length); V.push(PS.mul(PS.norm(PS.add(V[i], V[j])), r)); } return mids.get(k); };
+  for (const [i, j, k] of [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]]) { const x = mid(i, j), y = mid(j, k), z = mid(k, i); F.push({ v: [i, x, z] }, { v: [x, j, y] }, { v: [z, y, k] }, { v: [x, y, z] }); }
+  const E = new Set(); if (b.detail) for (const f of F) f.v.forEach((i, e) => { const j = f.v[(e + 1) % 3]; if (i < j) E.add(i * 100 + j); });
+  b.push(V, F, { mat, smooth: 1, convex: true }); for (const e of E) rod(b, V[floor(e / 100)], V[e % 100], r * 0.022, 'steel', b.detail > 1 ? 4 : 3);
+};
+/* Head of a mast at height y, where the mast is R wide. s is the size of the head. */
+const crown = (b, kind, y, R, s) => b.group([0, y, 0], null, () => {
+  const side = b.seg(7, 5), t = s * 0.03;
+  if (kind === 'panels') {
+    const L = s * 1.15, h = s * 0.98, turned = PS.xform([0, 0, 0], [0, 120, 0]);
+    for (let i = 0; i < 3; i++) b.group([0, 0, 0], [0, i * 120, 0], () => {
+      for (const e of [1, -1]) {
+        const v = e * h * 0.3; b.cyl(t, L * 2 + t, side, { at: [0, v, s], rot: [0, 0, 90], mat: 'steel', bev: 0 }); rod(b, [L, v, s], PS.apply(turned, [-L, v, s]), t * 0.9, 'steel', side);
+        for (const x of [1, -1]) rod(b, [x * R * 0.4, v, 0], [x * L * 0.62, v, s], t * 0.8, 'steel');
+      }
+      for (const x of [1, -1]) rod(b, [x * L * 0.95, -h * 0.3, s], [x * L * 0.1, h * 0.3, s], t * 0.6, 'steel');
+      for (const x of [-0.86, 0, 0.86]) b.group([x * L, 0, s + t], null, () => sector(b, s * 0.25, h));
+    });
+    b.cyl(max(R * 0.6, s * 0.1), h * 0.74, b.seg(12, 8), { mat: 'steel', bev: 0 });
+  }
+  if (kind === 'whips') { b.cyl(max(R * 1.15, s * 0.2), s * 0.1, b.seg(14, 8), { mat: 'steel', bev: s * 0.015 }); [[0, 0, 2], [0.75, 120, 1.35], [0.75, 240, 1.6]].forEach(([d, a, h]) => { const x = max(R * 1.1, s * 0.18) * d; b.group([sin(a * PI / 180) * x, s * 0.04, cos(a * PI / 180) * x], null, () => whip(b, s * h - s * 0.04, s * 0.045)); }); }
+  if (kind === 'ball') { // open cage
+    const r = s * 0.6, c = s * 1.25; b.cyl(s * 0.07, c + r, side, { at: [0, (c + r) / 2, 0], mat: 'steel', bev: 0 }); b.group([0, c + r, 0], null, () => whip(b, s * 0.66, s * 0.03, 'red'));
+    b.group([0, c, 0], null, () => { const m = [4, 6, 8][b.detail], k = [4, 6, 10][b.detail]; for (let i = 0; i < m; i++) { const a = PI * 2 * i / m; b.sweep(Array.from({ length: k + 1 }, (_, j) => { const g = PI * (j / k - 0.5), q = cos(g) * r; return [sin(a) * q, sin(g) * r, cos(a) * q]; }), r * 0.035, 4, { mat: 'globe', up: [cos(a), 0, -sin(a)] }); } for (const g of b.detail ? [-50, -18, 18, 50] : [-35, 35]) b.ring(cos(g * PI / 180) * r, r * 0.035, m * (b.detail ? 2 : 3), 4, { at: [0, sin(g * PI / 180) * r, 0], mat: 'globe' }); for (const v of [1, -1]) b.cyl(r * 0.2, r * 0.1, b.seg(10, 7), { at: [0, v * r, 0], mat: 'steel', bev: r * 0.02 }); });
+  }
+});
+const HEAD = { panels: 0.56, whips: 2, ball: 2.6, none: 0 };
+/* Balcony with a flared underside and a railing. n: sides, 4 for a square one. */
+const balcony = (b, y, r, n, h) => {
+  const ph = n === 4 ? 45 : 0, t = h * 0.045, m = n === 4 ? 8 : max(6, round(n / 2)); b.lathe([[r * 0.62, y - h * 0.5], [r * 0.97, y - h * 0.12], [r, y - h * 0.1], [r, y + h * 0.06, 1], [r * 0.985, y + h * 0.09]], n, { phase: ph, mat: 'deck', smooth: 30 });
+  const R = r * 0.95;
+  for (const k of [1, 0.55]) b.ring(R, t * (k < 1 ? 0.7 : 1), n, 4, { at: [0, y + h * k, 0], phase: ph, mat: 'steel' });
+  for (let i = 0; i < m; i++) { const a = n === 4 ? i * 45 : 360 * floor(i * n / m) / n, q = n === 4 && !(i % 2) ? R * cos(PI / 4) : R; b.cyl(t * 0.9, h * 0.95, 4, { at: [sin(a * PI / 180) * q, y + h * 0.53, cos(a * PI / 180) * q], mat: 'steel', bev: 0 }); }
+};
+/* Equipment cabinet of height s, facing +z, with a cable from its top to the point `to`. */
+const cabin = (b, x, z, s, to) => {
+  b.group([x, 0, z], null, () => {
+    const w = s * 0.86, d = s * 0.5; b.box(w * 1.16, s * 0.1, d * 1.25, { at: [0, s * 0.05, 0], mat: 'concrete', bev: s * 0.015 }); b.box(w, s * 0.84, d, { at: [0, s * 0.52, 0], mat: 'body', bev: s * 0.025 }); b.box(w * 1.08, s * 0.07, d * 1.14, { at: [0, s * 0.965, 0], mat: 'deck', bev: s * 0.015 });
+    for (const e of [1, -1]) { b.box(w * 0.43, s * 0.68, s * 0.02, { at: [e * w * 0.23, s * 0.52, d / 2 + s * 0.008], mat: 'body', tint: 1, bev: s * 0.007 }); if (b.detail) for (let i = 0; i < 3; i++) quad(b, w * 0.26, s * 0.022, { at: [e * w * 0.23, s * (0.74 - i * 0.045), d / 2 + s * 0.021], mat: 'dark' }); }
+    b.box(s * 0.025, s * 0.12, s * 0.04, { at: [w * 0.05, s * 0.5, d / 2 + s * 0.03], mat: 'dark', bev: 0 }); b.extrude([[-s * 0.07, 0], [s * 0.07, 0], [0, s * 0.12]], s * 0.006, { at: [-w * 0.23, s * 0.3, d / 2 + s * 0.02], mat: 'feed', bev: 0 });
+  });
+  const c = 3 + b.detail * 2, A = [x, s * 0.95, z - s * 0.12], up = max(A[1], to[1]) + s * 0.25; b.sweep(Array.from({ length: c + 1 }, (_, i) => { const u = i / c, v = 1 - u; return [lerp(A[0], to[0], u * u * (3 - 2 * u)), A[1] * v * v + up * 2 * u * v + to[1] * u * u, lerp(A[2], to[2], u)]; }), s * 0.03, b.seg(6, 4), { mat: 'wire', up: [1, 0, 0] });
+};
+
+const ANTENNA = {
+  lattice(b, p, q, skin) {
+    const { h } = p, n = +p.sides, s = h * 0.115, top = h - s * HEAD[p.top], R0 = h * 0.15 * p.foot, R1 = min(h * 0.045, R0), kink = h * round(top / h * 0.74 * BANDS) / BANDS, leg = h * 0.0072, rad = y => lerp(R0, R1, min(1, y / kink)), step = y => rad(y) * [2.3, 1.55, 1.15][b.detail];
+    truss(b, n, bandJoints(h, 0, top, step), rad, { leg, bar: leg * 0.5, cross: true, skin });
+    for (let i = 0; i < n; i++) { const [x, , z] = legAt(n, i, R0, 0); b.box(leg * 6, h * 0.02, leg * 6, { at: [x, h * 0.01, z], rot: [0, 360 * (i + 0.5) / n, 0], mat: 'concrete', bev: leg * 0.6 }); b.cyl(leg * 1.9, leg * 1.2, b.seg(10, 6), { at: [x, h * 0.02 + leg * 0.6, z], mat: 'steel', bev: leg * 0.2 }); }
+    b.cyl(R1 * 1.5, h * 0.008, n, { at: [0, top, 0], phase: 180 / n, mat: 'steel', bev: 0 }); crown(b, p.top, top, R1, s); if (p.ladder) climb(b, 0, top, min(R1 * 0.42, 0.3), h);
+    for (let i = 0; i < p.dishes; i++) { const r = h * 0.036 * p.ds * q.range(0.75, 1.1), y = lerp(0.86, 0.36, p.dishes > 1 ? i / (p.dishes - 1) : 0.3) * top - (p.top === 'panels' ? h * 0.02 : 0); hung(b, y, 360 * (i * (n === 4 ? 1 : 2) + 0.5) / n, rad(y), rad(y - r) - rad(y) + leg * 1.5 + r * 0.15, r, i % 3 === 1); }
+    if (p.lights) { if (p.top !== 'whips') lamp(b, [0, p.top === 'ball' ? h - s * 0.1 : top + (p.top === 'panels' ? s * 0.36 : h * 0.004), 0], h * 0.007); for (let i = 0; i < n; i++) { const y = kink * 0.5, v = legAt(n, i, rad(y) + leg * 1.8, y); lamp(b, v, h * 0.0055); } }
+    if (p.box) { const z = R0 * cos(PI / n); cabin(b, R0 * 0.1, z + h * 0.045, h * 0.07, [0, h * 0.05, z * 0.2]); b.cyl(h * 0.004, h * 0.052, 5, { at: [0, h * 0.026, z * 0.2], mat: 'wire', bev: 0 }); }
+  },
+  guyed(b, p, q, skin) {
+    const { h } = p, n = +p.sides, s = h * 0.075, top = h - s * HEAD[p.top], R = h * 0.021, leg = h * 0.0038, y0 = h * 0.012, reach = h * 0.34 * p.foot, F = R * cos(PI / n), high = top * 0.7;
+    const ys = bandJoints(h, y0, top, () => R * [3, 1.9, 1.4][b.detail]); truss(b, n, ys, () => R, { leg, bar: leg * 0.55, cross: false, sill: true, skin });
+    b.box(R * 3.6, y0, R * 3.6, { at: [0, y0 / 2, 0], mat: 'concrete', bev: y0 * 0.2 }); b.cyl(R * 1.45, h * 0.006, n, { at: [0, top, 0], phase: 180 / n, mat: 'steel', bev: 0 }); crown(b, p.top, top, R, s); if (p.ladder) climb(b, y0, top, R * 0.4, h);
+    for (let i = 0; i < n; i++) { const far = legAt(n, i, reach, 0), deg = 360 * (i + 0.5) / n; b.box(h * 0.022, h * 0.02, h * 0.03, { at: [far[0], h * 0.01, far[2]], rot: [0, deg, 0], mat: 'concrete', bev: h * 0.002 }); b.ring(h * 0.005, h * 0.0014, b.seg(10, 6), 4, { at: [far[0], h * 0.023, far[2]], rot: [90, deg + 90, 0], mat: 'steel' }); for (let k = 0; k < p.guys; k++) { const y = ys.reduce((a, c) => (abs(c - high * (1 - k / p.guys)) < abs(a - high * (1 - k / p.guys)) ? c : a)); rod(b, legAt(n, i, R, y), legAt(n, i, reach, h * 0.023), h * 0.0011, 'wire'); } }
+    // dishes hang above the wires, in rows round the mast
+    const per = n, rows = max(1, Math.ceil(p.dishes / per)), y1 = top - (p.top === 'panels' ? s * 0.75 : h * 0.02); for (let i = 0; i < p.dishes; i++) { const room = (y1 - high) / rows, r = min(h * 0.036 * p.ds * q.range(0.8, 1.1), room * 0.47), y = y1 - room * (floor(i / per) + 0.5); hung(b, y, 360 * (i % per) / n, F, max(leg * 2 + r * 0.2, r * 1.02 - F), r, i % 3 === 1); rod(b, [0, y, 0], [sin(PI * 2 * (i % per) / n) * F, y, cos(PI * 2 * (i % per) / n) * F], leg, 'steel'); }
+    if (p.lights) { if (p.top !== 'whips') lamp(b, [0, p.top === 'ball' ? h - s * 0.1 : top + (p.top === 'panels' ? s * 0.36 : h * 0.003), 0], h * 0.006); for (let i = 0; i < n; i++) lamp(b, legAt(n, i, R + leg * 1.6, high * 0.52), h * 0.004); }
+    if (p.box) { cabin(b, h * 0.01, h * 0.085, h * 0.055, [0, h * 0.045, F]); }
+  },
+  broadcast(b, p, q, skin) {
+    const { h } = p, top = h * 0.74, R1 = h * 0.017, R0 = h * 0.18 * p.foot, y1 = h / BANDS, c = Math.SQRT1_2, rad = y => R1 + (R0 - R1) * Math.pow(max(0, 1 - y / top), 2.7), leg = h * 0.0048;
+    truss(b, 4, bandJoints(h, y1, top, y => max(rad(y) * [1.9, 1.3, 1][b.detail], h * 0.02)), rad, { leg, bar: leg * 0.5, cross: true, sill: true, skin });
+    // four lattice feet, joined by arches
+    const ys = joints(0, y1, () => y1 / [2, 4, 5][b.detail]), wide = y => h * lerp(0.011, 0.02, y / y1);
+    for (let i = 0; i < 4; i++) {
+      const [sx, , sz] = legAt(4, i, 1, 0).map(Math.sign), at = (j, y) => { const w = wide(y), e = rad(y) * c - w; return PS.add([sx * e, y, sz * e], legAt(4, j, w / c, 0)); };
+      for (let j = 0; j < 4; j++) { b.sweep(ys.map(y => at(j, y)), leg * 0.72, 4, { mat: skin(y1 * 0.5), up: [1, 0, 0] }); for (let k = 0; k < ys.length - 1; k++) { const e = (k + j) % 2; rod(b, at(j + e, ys[k]), at(j + 1 - e, ys[k + 1]), leg * 0.38, skin(y1 * 0.5)); rod(b, at(j, ys[k + 1]), at(j + 1, ys[k + 1]), leg * 0.4, skin(y1 * 0.5)); } }
+      const f = rad(0) * c - wide(0); b.box(h * 0.036, h * 0.016, h * 0.036, { at: [sx * f, h * 0.008, sz * f], mat: 'concrete', bev: h * 0.003 });
+      const m = [6, 10, 16][b.detail], v0 = y1 * 0.4, v1 = y1 * 0.93, X = rad(v0) * c - wide(v0) * 2; b.group([0, 0, 0], [0, i * 90, 0], () => { for (const g of [0, 0.09]) b.sweep(Array.from({ length: m + 1 }, (_, k) => { const a = PI * k / m, y = v0 + (v1 - v0 - g * y1) * sin(a); return [cos(a) * (X - g * y1 * 0.2), y, rad(y) * c - leg]; }), leg * (g ? 0.4 : 0.6), 4, { mat: skin(y1 * 0.5), up: [0, 0, 1] }); });
+    }
+    b.lathe([[rad(y1) * 1.08, y1 - h * 0.007], [rad(y1) * 1.1, y1 - h * 0.005], [rad(y1) * 1.1, y1 + h * 0.005], [rad(y1) * 0.93, y1 + h * 0.005], [rad(y1) * 0.93, y1 - h * 0.007]], 4, { phase: 45, closed: true, mat: 'deck', smooth: 30 });
+    // lift shaft, main deck with windows
+    const y2 = h * 0.43, w = rad(y2) * c + h * 0.014, H = h * 0.026; b.cyl(h * 0.011, y2, b.seg(12, 8), { at: [0, y2 / 2, 0], mat: 'body', bev: 0 }); b.cyl(h * 0.02, h * 0.016, b.seg(14, 8), { at: [0, h * 0.008, 0], mat: 'concrete', bev: h * 0.002 });
+    b.box(w * 2, H, w * 2, { at: [0, y2 + H / 2, 0], mat: 'body', bev: h * 0.002 }); b.box(w * 2.14, h * 0.005, w * 2.14, { at: [0, y2, 0], mat: 'deck', bev: h * 0.001 }); b.box(w * 2.14, h * 0.005, w * 2.14, { at: [0, y2 + H, 0], mat: 'deck', bev: h * 0.001 }); b.box(w * 1.3, h * 0.012, w * 1.3, { at: [0, y2 - h * 0.007, 0], mat: 'steel', bev: 0 });
+    for (let i = 0; i < 4; i++) b.group([0, y2 + H * 0.52, 0], [0, i * 90, 0], () => { const m = 5; for (let j = 0; j < m; j++) quad(b, w * 0.3, H * 0.46, { at: [w * 1.72 * ((j + 0.5) / m - 0.5), 0, w + h * 0.0004], mat: 'glass' }); });
+    for (let i = 0; i < p.dishes; i++) { const r = h * 0.024 * p.ds * q.range(0.8, 1.1), y = lerp(0.68, 0.52, p.dishes > 1 ? i / (p.dishes - 1) : 0.5) * h; hung(b, y, 90 * (i + 0.5), rad(y), rad(y - r) - rad(y) + leg * 2 + r * 0.2, r, i % 3 === 1); }
+    // round deck, ringed drum, ball and spike
+    const n = b.seg(18, 10); balcony(b, top + h * 0.004, h * 0.03, n, h * 0.012); b.cyl(h * 0.012, h * 0.1, n, { at: [0, top + h * 0.05, 0], mat: 'white', bev: 0 }); for (let i = 0; i < 4; i++) b.cyl(h * 0.0165, h * 0.0065, n, { at: [0, top + h * (0.03 + i * 0.0125), 0], mat: i % 2 ? 'white' : p.paint ? 'red' : 'steel', bev: h * 0.001 });
+    const yb = h * 0.872, rb = h * 0.031; b.group([0, yb, 0], null, () => geodesic(b, rb, 'globe')); for (let i = 0; i < 4; i++) rod(b, legAt(4, i, h * 0.016, top + h * 0.07), legAt(4, i, rb * 0.72, yb - rb * 0.62), h * 0.0014, 'steel'); b.cyl(h * 0.01, h * 0.014, n, { at: [0, yb + rb, 0], mat: 'steel', bev: h * 0.001 });
+    b.group([0, yb + rb, 0], null, () => whip(b, h - yb - rb - (p.lights ? h * 0.008 : 0), h * 0.0055, p.paint ? 'red' : 'white')); if (p.lights) { lamp(b, [0, h * 0.991, 0], h * 0.005); for (let i = 0; i < 4; i++) lamp(b, legAt(4, i, w * 1.38, y2 + H + h * 0.002), h * 0.005); }
+  },
+  tv(b, p, q, skin) {
+    const { h } = p, u = h / 20, f = u * p.foot, n = b.seg(26, 14), r0 = f * 1.2, accent = p.paint ? 'red' : 'white', c = (r, y, H, mat, o) => b.cyl(r, H, n, Object.assign({ at: [0, y + H / 2, 0], mat, bev: u * 0.03 }, o));
+    // entrance building on a stepped plinth
+    c(r0 * 1.6, 0, u * 0.16, 'concrete'); c(r0 * 1.42, u * 0.15, u * 0.17, 'concrete'); c(r0, u * 0.3, u * 1.7, 'body', { smooth: 50 }); c(r0 * 1.09, u * 1.95, u * 0.16, 'deck'); b.group([0, u * 0.32, 0], null, () => { b.box(f * 0.86, u * 1.12, r0 * 0.4, { at: [0, u * 0.56, r0 * 0.86], mat: 'deck', bev: u * 0.03 }); for (const s of [1, -1]) { b.box(f * 0.33, u * 0.92, u * 0.05, { at: [s * f * 0.175, u * 0.47, r0 * 1.06], mat: 'glass', bev: u * 0.01 }); b.box(u * 0.03, u * 0.2, u * 0.04, { at: [s * f * 0.05, u * 0.46, r0 * 1.06 + u * 0.035], mat: 'steel', bev: 0 }); } });
+    for (const a of [62, 118, 180, 242, 298]) b.group([0, u * 1.2, 0], [0, a, 0], () => { b.box(f * 0.56, u * 0.7, r0 * 0.3, { at: [0, 0, r0 * 0.87], mat: 'deck', bev: u * 0.02 }); quad(b, f * 0.44, u * 0.56, { at: [0, 0, r0 * 1.02 + u * 0.006], mat: 'glass' }); });
+    c(f * 0.5, u * 2.05, u * 0.85, 'body', { bev: 0 }); for (let i = 0; i < 8; i++) { const a = PI * (i + 0.5) / 4; b.cyl(u * 0.05, u * 0.8, 5, { at: [sin(a) * f * 0.8, u * 2.45, cos(a) * f * 0.8], mat: 'steel', bev: 0 }); }
+    balcony(b, u * 3, f * 1.1, n, u * 0.36);
+    // lower shaft: square blocks with aerial panels
+    const blocks = 4, y0 = u * 3.05, bh = u * 4.15 / blocks; b.box(f * 0.62, u * 4.4, f * 0.62, { at: [0, y0 + u * 2.15, 0], mat: 'dark', bev: 0 });
+    for (let i = 0; i < blocks; i++) { const y = y0 + bh * (i + 0.5), w = f * (0.56 - i * 0.015); b.box(w * 2, bh * 0.86, w * 2, { at: [0, y, 0], mat: skin(y), bev: u * 0.04 }); for (let a = 0; a < 4; a++) b.group([0, y, 0], [0, a * 90, 0], () => { if ((i + a) % 2) for (const x of [-0.5, 0, 0.5]) b.box(w * 0.3, bh * 0.68, u * 0.09, { at: [x * w * 1.1, 0, w + u * 0.03], mat: 'panel', bev: u * 0.015 }); else for (const e of [1, -1]) { b.box(w * 1.7, bh * 0.07, u * 0.12, { at: [0, e * bh * 0.27, w + u * 0.05], mat: 'steel', bev: 0 }); for (const x of [-0.6, -0.2, 0.2, 0.6]) b.box(w * 0.07, bh * 0.4, u * 0.05, { at: [x * w, e * bh * 0.19, w + u * 0.13], mat: 'steel', bev: 0 }); } }); }
+    for (let i = 0; i < p.dishes; i++) { const r = u * 0.42 * p.ds * q.range(0.8, 1.1), y = y0 + bh * (1.5 + floor(i / 4) % 2 * 1.02); hung(b, y, 90 * i + (i > 3 ? 45 : 0), f * (i > 3 ? 0.76 : 0.56), u * 0.18 + max(0, r * 0.95 - f * 0.56), r, i % 3 === 1); }
+    // cabins on the two upper decks
+    const cab = (y, r, H, R) => { balcony(b, y, r, n, u * 0.4); b.lathe([[R, y], [R, y + H * 0.45, 1], [R * 0.94, y + H * 0.5], [R * 0.6, y + H]], n, { mat: 'body', smooth: 35 }); for (let i = 0; i < 6; i++) b.group([0, y + H * 0.27, 0], [0, i * 60, 0], () => { b.box(R * (i ? 0.44 : 0.4), H * (i ? 0.24 : 0.44), R * 0.3, { at: [0, i ? 0 : -H * 0.03, R * 0.87], mat: i ? 'glass' : 'deck', bev: u * 0.015 }); }); };
+    cab(u * 7.45, f * 1.3, u * 1.45, f * 0.68); const y3 = u * 8.85, y4 = u * 11.55, w2 = f * 0.62; c(f * 0.34, y3, y4 - y3, 'body', { bev: 0 }); truss(b, 4, joints(y3, y4, () => u * [1.4, 0.68, 0.5][b.detail]), () => w2, { leg: u * 0.05, bar: u * 0.026, cross: true, sill: true, skin });
+    for (let i = 0; i < 3; i++) for (let a = 0; a < 4; a++) b.group([0, lerp(y3, y4, (i + 0.5) / 3), 0], [0, a * 90 + 45, 0], () => { b.box(u * 0.05, u * 0.05, u * 0.24, { at: [0, 0, w2 + u * 0.1], mat: 'steel', bev: 0 }); b.box(u * 0.07, u * 0.62, u * 0.07, { at: [0, 0, w2 + u * 0.22], mat: 'panel', bev: 0 }); });
+    cab(u * 11.75, f * 1.05, u * 1.35, f * 0.54);
+    // blocks that get smaller, then the needle
+    const m = 7, y5 = u * 13.05, bs = u * 3.55 / m; b.cyl(f * 0.24, u * 3.7, b.seg(10, 7), { at: [0, y5 + u * 1.8, 0], mat: 'dark', bev: 0 }); for (let i = 0; i < m; i++) b.cyl(f * lerp(0.47, 0.34, i / (m - 1)), bs * 0.86, 8, { at: [0, y5 + bs * (i + 0.5), 0], phase: 22.5, mat: i % 2 ? 'white' : accent, bev: u * 0.05, smooth: 25 });
+    const y6 = y5 + u * 3.55, L = h - y6 - (p.lights ? u * 0.2 : 0); c(f * 0.3, y6 - u * 0.02, u * 0.16, 'steel', { r2: f * 0.2 }); for (let i = 0; i < 3; i++) { c(f * [0.13, 0.1, 0.07][i], y6 + L * i / 3, L / 3, i % 2 ? 'white' : accent, { bev: 0 }); c(f * [0.17, 0.14, 0.1][i], y6 + L * (i + 1) / 3 - u * 0.07, u * 0.07, 'steel', { bev: 0 }); }
+    if (p.lights) { lamp(b, [0, h - u * 0.2, 0], u * 0.12); for (const [y, r] of [[7.45, 1.3], [11.75, 1.05]]) for (let i = 0; i < 4; i++) lamp(b, legAt(4, i, r * f * 0.95, u * (y + 0.41)), u * 0.08); }
+  },
+  cell(b, p, q, skin) {
+    const { h } = p, s = h * 0.15, tip = p.top === 'panels' ? h * 0.1 : 0, top = h - (p.top === 'panels' ? s * 0.49 + tip : s * HEAD[p.top]), r0 = h * 0.021, r1 = h * 0.014, rad = y => lerp(r0, r1, y / top), n = b.seg(16, 9), m = 8;
+    b.cyl(r0 * 1.7, h * 0.03, n, { at: [0, h * 0.015, 0], mat: 'concrete', bev: h * 0.003 }); for (let i = 0; i < m; i++) { const y0 = top * i / m, y1 = top * (i + 1) / m; b.cyl(rad(y0), y1 - y0, n, { at: [0, (y0 + y1) / 2, 0], r2: rad(y1), mat: skin((y0 + y1) / 2), bev: 0 }); if (i) b.cyl(rad(y0) * 1.16, h * 0.007, n, { at: [0, y0, 0], mat: 'steel', bev: h * 0.001 }); }
+    for (let i = 0; i < 3; i++) { const far = legAt(3, i, h * 0.17 * p.foot, h * 0.012), deg = 120 * (i + 0.5); b.sweep([legAt(3, i, 0, top * 0.25), far], r0 * 0.3, b.seg(8, 5), { mat: 'steel' }); b.box(r0 * 1.4, h * 0.012, r0 * 2.4, { at: [far[0], h * 0.006, far[2]], rot: [0, deg, 0], mat: 'concrete', bev: h * 0.002 }); }
+    crown(b, p.top, top, r1, s); if (tip) { b.cyl(r1 * 0.8, s * 0.5, n, { at: [0, top + s * 0.25, 0], mat: 'steel', bev: 0 }); b.group([0, top + s * 0.49, 0], null, () => whip(b, tip - (p.lights ? h * 0.009 : 0), h * 0.005)); }
+    if (p.ladder) { const k = floor(top * 0.8 / (h * 0.022)); for (let i = 0; i < k; i++) { const y = top * 0.12 + i * h * 0.022, e = i % 2 ? 1 : -1; b.cyl(h * 0.0016, h * 0.016, 4, { at: [e * (rad(y) + h * 0.006), y, 0], rot: [0, 0, 90], mat: 'steel', bev: 0 }); } }
+    for (let i = 0; i < p.dishes; i++) { const row = floor(i / 3), r = h * 0.034 * p.ds * q.range(0.85, 1.1), y = top - (p.top === 'panels' ? s * 0.62 : h * 0.01) - h * 0.045 - row * h * 0.095, R = rad(y); hung(b, y, 120 * (i % 3) + row * 60, R, max(r * 0.25, r * 0.62 - R), r, i % 2 === 1); }
+    if (p.lights) { if (p.top === 'panels') lamp(b, [0, h * 0.99, 0], h * 0.0055); else if (p.top !== 'whips') lamp(b, [0, p.top === 'ball' ? h - s * 0.1 : top, 0], h * 0.008); }
+    if (p.box) cabin(b, h * 0.03, h * 0.1, h * 0.07, [0, h * 0.06, r0 * 0.8]);
+  },
+  relay(b, p, q) {
+    const h = p.mh, r = h * 0.017, n = b.seg(12, 7), x = -h * 0.052, m = p.dishes, top = h * 0.8, room = top * 0.86 / max(1, m), dr = min(h * 0.062 * p.ds, room * 0.47);
+    b.box(h * 0.13, h * 0.012, h * 0.1, { at: [x / 2, h * 0.006, 0], mat: 'steel', bev: h * 0.002 }); for (const e of [1, -1]) for (const z of [1, -1]) b.stud(h * 0.006, [x / 2 + e * h * 0.054, h * 0.012, z * h * 0.038], 'y', { mat: 'bolt' });
+    b.cyl(r, h * 0.93, n, { at: [0, h * 0.465, 0], mat: 'steel', bev: r * 0.1 }); b.cyl(r * 1.35, h * 0.02, n, { at: [0, h * 0.94, 0], mat: 'deck', bev: r * 0.2 }); b.group([0, h * 0.95, 0], null, () => whip(b, h * 0.05, r * 0.4)); b.cyl(r * 0.55, h * 0.74, n, { at: [x, h * 0.37, 0], mat: 'steel', bev: 0 }); for (const y of [0.1, 0.4, 0.72]) b.box(-x + r, r, r, { at: [x / 2, h * y, 0], mat: 'steel', bev: 0 });
+    for (let i = 0; i < m; i++) hung(b, top - room * (i + 0.5), q.sym(14), r * 0.7, dr * 0.35, dr, true);
+    for (const s of [1, -1]) b.group([0, h * 0.875, 0], [0, s * 62, 0], () => { b.box(r, r, h * 0.05, { at: [0, 0, h * 0.03], mat: 'steel', bev: 0 }); PS.sheet(b, 2 + b.detail * 2, 1, (u, v, e) => { const g = u * 2 - 1; return [(v - 0.5) * h * 0.065, g * h * 0.052, h * 0.054 + g * g * h * 0.022 + e * h * 0.0025]; }, { mat: 'dish' }); });
+    const P = [[r * 0.9, h * 0.8, -r * 0.7], [r * 0.9, h * 0.2, -r * 0.7], [r * 1.2, h * 0.012, -r * 0.9]]; b.sweep(P, r * 0.25, 4, { mat: 'wire', up: [1, 0, 0] });
+  },
+  mast(b, p, q) {
+    const h = p.mh, s = h * 0.16, top = h - s * HEAD[p.top], r = h * 0.011; tripod(b, h, r, h * 0.42, h * 0.24 * p.foot); b.cyl(r, top, b.seg(12, 7), { at: [0, top / 2, 0], mat: 'steel', bev: r * 0.1 }); crown(b, p.top, top, r, s);
+    const y0 = h * 0.47, y1 = top - (p.top === 'panels' ? s * 0.62 : h * 0.02), room = (y1 - y0) / max(1, p.dishes); for (let i = 0; i < p.dishes; i++) { const d = min(h * 0.055 * p.ds * q.range(0.85, 1.1), max(room * 0.47, h * 0.025)); hung(b, y1 - room * (i + 0.5), [0, 130, 235][i % 3] + q.sym(12), r * 0.7, d * 0.3, d, i % 2 === 1); }
+    if (p.box) cabin(b, h * 0.05, h * 0.17, h * 0.09, [0, h * 0.13, r * 0.7]);
+  },
+  aerial(b, p, q) {
+    const h = p.mh, r = h * 0.0085, L = clamp(h * 0.42, 0.5, 4), t = L * 0.006, side = b.seg(6, 4), gap = min(h * 0.17, h * 0.5 / p.arms); tripod(b, h, r, h * 0.36, h * 0.17 * p.foot); b.cyl(r, h, b.seg(10, 6), { at: [0, h / 2, 0], mat: 'steel', bev: r * 0.1 }); ball(b, r * 1.2, { at: [0, h, 0], from: 0, mat: 'dark' });
+    const bar = (x, y, l, k) => b.cyl(t * (k || 0.8), l, side, { at: [x, y, 0], rot: [90, 0, 0], mat: 'rods', bev: 0 }), dipole = (x, l) => b.sweep([[x, 0, -l / 2], [x, 0, l / 2], [x, L * 0.03, l / 2], [x, L * 0.03, -l / 2]], t * 0.8, side, { mat: 'rods', closed: true, up: [1, 0, 0] });
+    for (let i = 0; i < p.arms; i++) b.group([0, h * 0.965 - i * gap, 0], [0, i ? q.sym(16) + (i % 2 ? 24 : -14) : 0, 0], () => {
+      const kind = i % 3, n = p.rods, x0 = -L * 0.42, x1 = L * 0.58, at = k => lerp(x0 + L * 0.03, x1 - L * 0.02, k / (n - 1)); b.box(r * 3.4, r * 3.4, r * 3.4, { mat: 'dark', bev: r * 0.4 });
+      b.group([0, 0, r + t * 1.3], null, () => {
+        b.box(L, t * 2.4, t * 2.4, { at: [(x0 + x1) / 2, 0, 0], mat: 'rods', bev: 0 });
+        if (kind === 0) for (let k = 0; k < n; k++) if (k === 1) dipole(at(k), L * 0.46); else bar(at(k), 0, L * lerp(0.56, 0.2, k / (n - 1))); // rods that get shorter
+        if (kind === 1) { // mesh reflector and crossed rods
+          for (let k = 0; k < n; k++) { const x = at(k); if (k === 1) dipole(x, L * 0.3); else for (const e of [1, -1]) b.cyl(t * 0.7, L * 0.17, side, { at: [x, 0, 0], rot: [e * 45, 0, 0], mat: 'rods', bev: 0 }); }
+          for (const e of [1, -1]) b.group([x0, e * L * 0.012, 0], [0, 0, e > 0 ? 28 : -28], () => { const H = L * 0.2, m = [3, 5, 8][b.detail]; for (const z of [-1, 0, 1]) b.box(t, H, t, { at: [0, e * H / 2, z * L * 0.16], mat: 'rods', bev: 0 }); for (let k = 0; k <= m; k++) b.box(t * 0.8, t * 0.8, L * 0.34, { at: [0, e * H * k / m, 0], mat: 'rods', bev: 0 }); });
+        }
+        if (kind === 2) for (let k = 0; k < n; k++) if (k < 2) bar(at(k), 0, L * 0.4); else b.ring(L * 0.055, t * 0.7, b.seg(12, 7), 4, { at: [at(k), L * 0.055, 0], rot: [0, 0, 90], mat: 'rods' }); // loops
+        b.box(L * 0.05, L * 0.03, L * 0.04, { at: [at(1), -L * 0.018, 0], mat: 'dark', bev: L * 0.004 }); b.sweep([[at(1), -L * 0.03, 0], [at(1) * 0.55, -L * 0.13, -r * 0.5], [r * 0.5, -L * 0.17, -r - t * 1.3]], t * 0.6, 4, { mat: 'wire', up: [0, 0, 1] });
+      });
+    });
+    if (p.box) cabin(b, h * 0.06, h * 0.15, h * 0.075, [0, h * 0.13, r * 0.7]);
+  },
+  dish(b, p) {
+    const r = p.size / 2, e = p.tilt * PI / 180, n = b.seg(18, 10), z0 = r * 0.2, low = p.feed === 'arm' ? 1.13 : 1, y0 = STAND[p.stand](b, r, n);
+    // the neck is long enough to hold the rim clear of the stand at this elevation
+    const neck = max(r * 0.42, r * low * cos(e) - (z0 + r * DEEP) * sin(e) + r * 0.07), y = y0 + neck;
+    b.moving('Turntable', [0, y0, 0], [0, p.yaw, 0], () => {
+      const H = neck - r * 0.27; b.cyl(r * 0.2, r * 0.07, n, { at: [0, r * 0.035, 0], mat: 'steel', bev: r * 0.01 }); if (b.detail) for (let i = 0; i < 8; i++) { const a = PI * (i + 0.5) / 4; b.stud(r * 0.017, [sin(a) * r * 0.165, r * 0.07, cos(a) * r * 0.165], 'y', { mat: 'bolt' }); }
+      b.cyl(r * 0.125, H, n, { at: [0, H / 2, 0], mat: 'body', bev: 0 }); b.box(r * 0.46, r * 0.07, r * 0.2, { at: [0, H, 0], mat: 'body', bev: r * 0.012 });
+      for (const s of [1, -1]) { b.extrude([[-r * 0.1, -r * 0.29], [r * 0.1, -r * 0.29], [r * 0.085, 0], [r * 0.055, r * 0.065], [-r * 0.055, r * 0.065], [-r * 0.085, 0]], r * 0.05, { at: [s * r * 0.2, neck, 0], rot: [0, -90, 0], mat: 'body', bev: r * 0.008 }); b.cyl(r * 0.05, r * 0.045, b.seg(12, 7), { at: [s * r * 0.24, neck, 0], rot: [0, 0, 90], mat: 'bolt', bev: r * 0.008 }); }
+      b.box(r * 0.13, r * 0.2, r * 0.13, { at: [r * 0.13, H * 0.5, 0], mat: 'deck', bev: r * 0.015 });
+    });
+    b.moving('Dish', [0, y, 0], [-p.tilt, p.yaw, 0], () => { b.cyl(r * 0.045, r * 0.4, b.seg(10, 7), { rot: [0, 0, 90], mat: 'bolt', bev: 0 }); b.box(r * 0.3, r * 0.17, r * 0.2, { mat: 'steel', bev: r * 0.02 }); b.cyl(r * 0.11, z0 - r * 0.06, n, { at: [0, 0, z0 / 2 + r * 0.04], rot: [90, 0, 0], mat: 'steel', bev: 0 }); b.group([0, 0, z0], null, () => bowl(b, r, { ribs: 8, feed: p.feed })); });
+  }
+};
+/* Ladder in the middle of a mast. */
+const climb = (b, y0, y1, w, h) => { const t = h * 0.0016, n = floor((y1 - y0) / (h * [0.036, 0.022, 0.016][b.detail])); for (const s of [1, -1]) b.box(t * 2, y1 - y0, t * 2, { at: [s * w, (y0 + y1) / 2, 0], mat: 'steel', bev: 0 }); for (let i = 1; i < n; i++) b.box(w * 2, t * 1.3, t * 1.3, { at: [0, lerp(y0, y1, i / n), 0], mat: 'steel', bev: 0 }); };
+/* Three stays that hold a pole of radius r at height y. */
+const tripod = (b, h, r, y, reach) => {
+  b.cyl(r * 1.8, r * 3, b.seg(12, 7), { at: [0, y, 0], mat: 'dark', bev: r * 0.3 }); b.cyl(r * 2.6, r * 1.2, b.seg(12, 7), { at: [0, r * 0.6, 0], mat: 'steel', bev: r * 0.2 });
+  for (let i = 0; i < 3; i++) { const f = legAt(3, i, reach, r * 0.9), k = 0.3, a = legAt(3, i, r * 1.2, y); b.sweep([a, f], r * 0.55, b.seg(7, 5), { mat: 'steel' }); rod(b, [0, y * k, 0], PS.add(PS.mul(f, 1 - k), PS.mul(a, k)), r * 0.38, 'steel'); b.cyl(r * 2, r * 0.9, b.seg(10, 6), { at: [f[0], r * 0.45, f[2]], mat: 'dark', bev: r * 0.15 }); }
+};
+/* Stands of a satellite dish of radius r. Each returns the height where the turntable sits. */
+const STAND = {
+  legs(b, r, n) {
+    const y = r * 0.34; b.cyl(r * 0.27, r * 0.14, 8, { at: [0, y - r * 0.02, 0], phase: 22.5, mat: 'body', bev: r * 0.02, smooth: 25 }); b.cyl(r * 0.2, r * 0.05, n, { at: [0, y + r * 0.06, 0], mat: 'deck', bev: r * 0.01 });
+    for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, i * 90 + 45, 0], () => { const z = r * 0.92; b.sweep([[0, y - r * 0.02, r * 0.15], [0, y - r * 0.03, r * 0.4], [0, r * 0.13, z]], r * 0.05, 4, { mat: 'steel', up: [0, 1, 0] }); rod(b, [0, y - r * 0.09, r * 0.2], [0, r * 0.19, z * 0.68], r * 0.025, 'steel'); b.box(r * 0.13, r * 0.09, r * 0.13, { at: [0, r * 0.14, z], mat: 'body', bev: r * 0.015 }); b.cyl(r * 0.03, r * 0.24, b.seg(8, 6), { at: [0, r * 0.14, z], mat: 'bolt', bev: 0 }); b.cyl(r * 0.13, r * 0.035, b.seg(14, 8), { at: [0, r * 0.0175, z], mat: 'dark', bev: r * 0.008 }); b.cyl(r * 0.055, r * 0.02, 6, { at: [0, r * 0.265, z], mat: 'feed', bev: 0, smooth: 25 }); });
+    return y + r * 0.085;
+  },
+  post(b, r, n) {
+    const y = r * 0.5; b.box(r * 0.72, r * 0.06, r * 0.72, { at: [0, r * 0.03, 0], mat: 'concrete', bev: r * 0.012 }); b.box(r * 0.46, r * 0.03, r * 0.46, { at: [0, r * 0.075, 0], mat: 'steel', bev: r * 0.006 }); b.cyl(r * 0.1, y - r * 0.08, n, { at: [0, (y + r * 0.08) / 2, 0], mat: 'steel', bev: 0 }); b.cyl(r * 0.17, r * 0.04, n, { at: [0, y - r * 0.02, 0], mat: 'steel', bev: r * 0.008 });
+    for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, i * 90, 0], () => { b.extrude([[r * 0.09, r * 0.09], [r * 0.21, r * 0.09], [r * 0.09, r * 0.3]], r * 0.02, { mat: 'steel', bev: 0 }); b.stud(r * 0.022, [r * 0.18, r * 0.09, r * 0.18], 'y', { mat: 'bolt' }); });
+    return y;
+  },
+  round(b, r, n) {
+    const y = r * 0.56, m = b.seg(28, 16); b.cyl(r * 0.66, r * 0.1, m, { at: [0, r * 0.05, 0], mat: 'concrete', bev: r * 0.02 }); b.cyl(r * 0.52, r * 0.06, m, { at: [0, r * 0.13, 0], mat: 'body', bev: r * 0.015 }); b.ring(r * 0.36, r * 0.022, m, 5, { at: [0, r * 0.32, 0], mat: 'steel' });
+    for (let i = 0; i < 8; i++) { const a = PI * i / 4; b.sweep([[sin(a) * r * 0.45, r * 0.15, cos(a) * r * 0.45], [sin(a) * r * 0.36, r * 0.32, cos(a) * r * 0.36], [sin(a) * r * 0.14, y - r * 0.05, cos(a) * r * 0.14]], r * 0.028, 4, { mat: 'steel', up: [cos(a), 0, -sin(a)] }); b.stud(r * 0.024, [sin(a + PI / 8) * r * 0.59, r * 0.1, cos(a + PI / 8) * r * 0.59], 'y', { mat: 'bolt' }); }
+    b.cyl(r * 0.07, y - r * 0.15, n, { at: [0, (y + r * 0.13) / 2, 0], mat: 'dark', bev: 0 }); b.cyl(r * 0.22, r * 0.07, n, { at: [0, y - r * 0.035, 0], mat: 'body', bev: r * 0.012 }); return y;
+  },
+  cabinet(b, r, n) {
+    const w = r * 1.12, z = r * 0.44, H = r * 0.8, y0 = r * 0.08, k = 0.34, P = [[-z, y0], [z, y0], [z, H * 0.62], [z * k, H], [-z, H]]; b.box(w * 1.2, y0, z * 2.4, { at: [0, y0 / 2, 0], mat: 'concrete', bev: r * 0.02 }); for (const x of [1, -1]) for (const s of [1, -1]) b.stud(r * 0.035, [x * w * 0.55, y0, s * z * 1.1], 'y', { mat: 'bolt', always: true });
+    b.extrude(P, w, { rot: [0, -90, 0], mat: 'body', bev: r * 0.025, smooth: 30 });
+    for (const s of [1, -1]) b.group([s * w * 0.235, H * 0.36, z], null, () => { const dw = w * 0.4, dh = H * 0.42; b.box(dw, dh, r * 0.03, { mat: 'deck', bev: r * 0.01 }); b.box(r * 0.025, r * 0.1, r * 0.04, { at: [-s * dw * 0.38, 0, r * 0.02], mat: 'bolt', bev: 0 }); for (let i = 0; i < 4; i++) quad(b, dw * 0.45, r * 0.014, { at: [s * dw * 0.12, dh * 0.3 - i * r * 0.032, r * 0.0175], mat: 'dark' }); });
+    const dy = H * 0.38, dz = z * (1 - k), L = hypot(dy, dz); b.group([0, H * 0.81, z * (1 + k) / 2], [-Math.atan2(dz, dy) * 180 / PI, 0, 0], () => { b.box(w * 0.84, L * 0.76, r * 0.02, { mat: 'dark', bev: r * 0.006 }); quad(b, w * 0.26, L * 0.54, { at: [-w * 0.25, 0, r * 0.0125], mat: 'glass' }); const m = b.detail ? 6 : 3; for (let i = 0; i < m; i++) for (let j = 0; j < 3; j++) b.box(w * 0.3 / m, L * 0.12, r * 0.02, { at: [w * (-0.02 + 0.4 * (i + 0.5) / m), L * (0.2 - j * 0.2), r * 0.016], mat: (i + j * 2) % 5 === 0 ? 'light' : (i + j) % 3 ? 'panel' : 'feed', bev: 0 }); });
+    b.cyl(r * 0.26, r * 0.05, n, { at: [0, H + r * 0.02, -z * 0.2], mat: 'steel', bev: r * 0.01 }); return H + r * 0.044;
+  },
+  bunker(b, r, n) {
+    const R0 = r * 1.02, R1 = r * 0.46, H = r * 0.95, c = cos(PI / 8), y0 = r * 0.06, slope = Math.atan2((R0 - R1) * c, H) * 180 / PI, L = hypot((R0 - R1) * c, H), mid = (R0 + R1) / 2 * c; b.cyl(R0 * 1.1, y0, 8, { at: [0, y0 / 2, 0], phase: 22.5, mat: 'concrete', bev: r * 0.012, smooth: 25 }); b.cyl(R0, H, 8, { at: [0, y0 + H / 2, 0], phase: 22.5, r2: R1, mat: 'body', bev: r * 0.02, smooth: 20 }); b.cyl(R1 * 1.05, r * 0.05, 8, { at: [0, y0 + H + r * 0.01, 0], phase: 22.5, mat: 'deck', bev: r * 0.01, smooth: 25 });
+    const half = v => lerp(R0, R1, v) * sin(PI / 8); // half width of a side at v, from 0 at the ground to 1 at the top
+    for (let i = 0; i < 8; i++) b.group([sin(PI * i / 4) * mid, y0 + H / 2, cos(PI * i / 4) * mid], [-slope, i * 45, 0], () => {
+      if (i % 2) { b.ring(r * 0.13, r * 0.022, b.seg(18, 9), 5, { at: [0, -L * 0.04, 0], rot: [90, 0, 0], mat: 'steel' }); b.decal(circle(r * 0.125, b.seg(18, 9)), { at: [0, -L * 0.04, r * 0.003], mat: 'glass' }); return; }
+      const a = 0.1, z = 0.86, A = half(a) * 0.8, B = half(z) * 0.72, ya = (a - 0.5) * L, yz = (z - 0.5) * L; b.extrude([[-A, ya], [A, ya], [B, yz], [-B, yz]], r * 0.05, { at: [0, 0, r * 0.012], mat: 'deck', bev: r * 0.01 });
+      for (let j = 0; j < 4; j++) for (const s of [1, -1]) { const v = (j + 0.3) / 3.6; b.stud(r * 0.016, [s * (lerp(A, B, v) - r * 0.035), lerp(ya, yz, v), r * 0.037], 'z', { mat: 'bolt' }); }
+      b.box(r * 0.16, r * 0.025, r * 0.03, { at: [0, L * 0.12, r * 0.055], mat: 'steel', bev: 0 }); if (i % 4 === 0) for (let j = 0; j < 4; j++) quad(b, r * 0.2, r * 0.018, { at: [0, -L * 0.1 - j * r * 0.04, r * 0.0385], mat: 'dark' });
+    });
+    for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, i * 90, 0], () => { const z = R0 * c; b.box(half(0) * 1.5, y0 * 2.2, r * 0.22, { at: [0, y0 * 1.1, z + r * 0.05], mat: 'concrete', bev: r * 0.012 }); }); return y0 + H + r * 0.034;
+  }
+};
+{
+  const tall = p => ['lattice', 'guyed', 'broadcast', 'tv', 'cell'].includes(p.type), on = (c, ...l) => Object.assign(c, { when: p => l.includes(p.type) }), dishes = p => tall(p) || p.type === 'relay' || p.type === 'mast';
+  prop({
+    id: 'antenna', name: 'Antenna', cat: 'Industrial', style: { wonk: 0, wear: 0, grad: 0.35, edge: 0.35 },
+    params: [S('type', 'Type', { lattice: 'Lattice tower', guyed: 'Guyed mast', broadcast: 'Broadcast tower', tv: 'TV tower', cell: 'Cell pole', relay: 'Relay pole', mast: 'Tripod mast', aerial: 'TV aerial', dish: 'Satellite dish' }, 'lattice'),
+      Object.assign(R('h', 'Height', 6, 80, 0.5, 16, 'm'), { when: tall }), on(R('mh', 'Height', 1, 12, 0.1, 4, 'm'), 'relay', 'mast', 'aerial'), on(R('size', 'Dish diameter', 0.5, 12, 0.1, 2.4, 'm'), 'dish'),
+      Object.assign(R('foot', 'Base width', 0.6, 1.6, 0.05, 1, '×'), { when: p => p.type !== 'dish' && p.type !== 'relay' }), on(S('sides', 'Mast section', { 4: 'Square', 3: 'Triangle' }, '4'), 'lattice', 'guyed'), on(S('top', 'Top', { panels: 'Cell panels', whips: 'Rod aerials', ball: 'Wire ball', none: 'None' }, 'panels'), 'lattice', 'guyed', 'cell', 'mast'),
+      Object.assign(R('dishes', 'Dishes', 0, 8, 1, 4), { when: dishes }), Object.assign(R('ds', 'Dish size', 0.5, 1.6, 0.05, 1, '×'), { when: p => dishes(p) && p.dishes > 0 }), on(R('guys', 'Wires per side', 1, 4, 1, 2), 'guyed'), on(R('arms', 'Aerials', 1, 3, 1, 3), 'aerial'), on(R('rods', 'Rods per aerial', 4, 20, 1, 11), 'aerial'),
+      on(S('stand', 'Stand', { legs: 'Four legs', post: 'Post', round: 'Round base', cabinet: 'Control cabinet', bunker: 'Bunker' }, 'legs'), 'dish'), on(S('feed', 'Receiver', { center: 'In the center', arm: 'On an arm' }, 'center'), 'dish'), on(R('tilt', 'Dish elevation', 0, 90, 1, 40, '°'), 'dish'), on(R('yaw', 'Dish turn', -180, 180, 5, 0, '°'), 'dish'),
+      on(T('ladder', 'Ladder', true), 'lattice', 'guyed', 'cell'), on(T('box', 'Equipment box', true), 'lattice', 'guyed', 'cell', 'mast', 'aerial'), Object.assign(T('paint', 'Red and white paint', true), { when: tall }), Object.assign(T('lights', 'Warning lights', true), { when: tall })],
+    colors: { red: ['Red paint', '#d8402f', 0.5, 0.1], white: ['White paint', '#f0f0ea', 0.5, 0.1], steel: ['Steel', '#8d9aa2', 0.45, 0.6], dish: ['Dishes', '#f3f3ee', 0.45, 0.1], back: ['Dish backs', '#c2cacd', 0.45, 0.3], seam: ['Dish seams', '#a3adb1', 0.6, 0.2], feed: ['Receivers and signs', '#f0b52e', 0.5, 0.1], panel: ['Cell panels', '#e4e8e6', 0.5], rods: ['Aerial rods', '#c9d0d3', 0.35, 0.8], globe: ['Ball', '#f0b52e', 0.45, 0.2], body: ['Cabinets and walls', '#b9c2b4', 0.6, 0.1], deck: ['Decks and doors', '#54748a', 0.55, 0.2], concrete: ['Concrete', '#aaa79d', 0.95], glass: ['Windows', '#1f3d4d', 0.2, 0.1], dark: ['Dark parts', '#2b3136', 0.8], bolt: ['Bolts', '#c5ccd0', 0.3, 0.8], wire: ['Wires and cables', '#3c454b', 0.7, 0.2], light: ['Lights', '#ff4636', 0.3, 0, 1.4] },
+    make(b, p) { ANTENNA[p.type](b, p, b.fork(), y => (!p.paint ? 'steel' : floor(clamp(y / p.h, 0, 0.999) * BANDS) % 2 ? 'white' : 'red')); PS.drop(b); }
+  });
+}
+
+/* ---------- solar panel ---------- */
+/* One solar module of w x h, centered, facing +z. n: cells across. Cells and the lines between them are tiles of one flat
+ * surface with nothing right behind it, so they do not flicker from far away or when the prop is bent. */
+const MODULE = 0.04;
+const solarModule = (b, q, w, h, n) => {
+  const t = MODULE, f = min(0.03, w * 0.05), W = w - f * 2, H = h - f * 2, nx = b.detail ? n : max(2, round(n / 2)), s = W / nx, ny = max(1, round(H / s)), sy = H / ny, g = min(s, sy) * 0.05, V = [], F = [];
+  for (const e of [1, -1]) { b.box(w, f, t, { at: [0, e * (h - f) / 2, 0], mat: 'frame', bev: 0.003 }); b.box(f, H, t, { at: [e * (w - f) / 2, 0, 0], mat: 'frame', bev: 0 }); }
+  const tile = (m, P) => { F.push({ v: P.map((_, i) => V.length + i), s: m }); for (const v of P) V.push([v[0], v[1], t * 0.28]); }, rect = (m, x0, y0, x1, y1) => tile(m, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
+  for (let i = 0; i <= nx; i++) { const x = i * s - W / 2; rect('grid', max(-W / 2, x - g), -H / 2, min(W / 2, x + g), H / 2); }
+  for (let i = 0; i < nx; i++) {
+    const x = (i + 0.5) * s - W / 2, a = s / 2 - g, c = sy / 2 - g, k = min(a, c) * 0.24, u = a * 0.4, v = a * 0.035;
+    for (let j = 0; j <= ny; j++) { const y = j * sy - H / 2; rect('grid', x - a, max(-H / 2, y - g), x + a, min(H / 2, y + g)); }
+    for (let j = 0; j < ny; j++) {
+      const y = (j + 0.5) * sy - H / 2, m = q.chance(0.33) ? 'cell2' : 'cell'; if (b.detail < 2) { rect(m, x - a, y - c, x + a, y + c); continue; }
+      rect(m, x - u + v, y - c, x + u - v, y + c); // cut corners and two thin contact lines
+      for (const e of [1, -1]) {
+        const side = P => (e > 0 ? P : P.reverse()).map(([d, l]) => [x + e * d, y + l]); rect('grid', x + e * u - v, y - c, x + e * u + v, y + c); tile(m, side([[u + v, -c], [a - k, -c], [a, k - c], [a, c - k], [a - k, c], [u + v, c]]));
+        tile('grid', side([[a - k, -c], [a, -c], [a, k - c]])); tile('grid', side([[a, c - k], [a, c], [a - k, c]]));
+      }
+    }
+  }
+  b.push(V, F, { over: true, mat: 'cell' }); quad(b, W, H, { at: [0, 0, -t * 0.3], rot: [0, 180, 0], mat: 'back' });
+  b.box(min(0.14, w * 0.2), min(0.1, h * 0.12), 0.034, { at: [0, h * 0.4, -t * 0.3 - 0.016], mat: 'dark', bev: 0.004 });
+};
+/* Modules side by side with rails behind them, centered, facing +z. Returns the depth behind the middle of the modules. */
+const RAIL = 0.045, solarField = (b, p) => {
+  const { cols, rows, w, h } = p, gap = 0.02, W = cols * w + (cols - 1) * gap;
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) b.group([(i - (cols - 1) / 2) * (w + gap), (j - (rows - 1) / 2) * (h + gap), 0], null, () => solarModule(b, b.fork(), w, h, p.cells));
+  for (let j = 0; j < rows; j++) for (const e of [1, -1]) b.box(W * 0.98, RAIL, RAIL, { at: [0, (j - (rows - 1) / 2) * (h + gap) + e * h * 0.25, -MODULE / 2 - RAIL / 2], mat: 'steel', bev: 0.004 });
+  return MODULE / 2 + RAIL;
+};
+prop({
+  id: 'solar', name: 'Solar panel', cat: 'Industrial', style: { wonk: 0, wear: 0, grad: 0.3, edge: 0.4 },
+  params: [S('mount', 'Mounting', { post: 'Post', rack: 'Ground rack', roof: 'Flat roof frame' }, 'post'), R('cols', 'Panels across', 1, 8, 1, 2), R('rows', 'Panels up', 1, 4, 1, 1), R('w', 'Panel width', 0.4, 1.4, 0.05, 1, 'm'), R('h', 'Panel length', 0.4, 2.4, 0.05, 1.6, 'm'), R('cells', 'Cells across', 2, 8, 1, 5), R('tilt', 'Tilt', 0, 85, 1, 40, '°'),
+    Object.assign(R('yaw', 'Turn', -180, 180, 5, 0, '°'), { when: p => p.mount === 'post' }), Object.assign(R('post', 'Post height', 0.4, 5, 0.05, 1.4, 'm'), { when: p => p.mount === 'post' }), Object.assign(R('lift', 'Height off the ground', 0.1, 2, 0.05, 0.4, 'm'), { when: p => p.mount === 'rack' }), Object.assign(R('lines', 'Lines', 1, 4, 1, 1), { when: p => p.mount !== 'post' }), T('box', 'Battery box', true)],
+  colors: { cell: ['Cells', '#1d4c93', 0.22, 0.15], cell2: ['Lighter cells', '#2660ad', 0.22, 0.15], grid: ['Lines between cells', '#b9cbdb', 0.4, 0.2], frame: ['Panel frames', '#d3d9dc', 0.35, 0.7], back: ['Panel backs', '#eceee9', 0.7], steel: ['Stand', '#7f8c94', 0.45, 0.6], concrete: ['Concrete', '#aaa79d', 0.95], body: ['Battery box', '#b9c2b4', 0.6, 0.1], deck: ['Box roof', '#54748a', 0.55, 0.2], feed: ['Warning sign', '#f0b52e', 0.6], dark: ['Dark parts', '#2b3136', 0.8], bolt: ['Bolts', '#c5ccd0', 0.3, 0.8], wire: ['Cables', '#3c454b', 0.7, 0.2] },
+  make(b, p) {
+    const { cols, rows, tilt } = p, W = cols * p.w + (cols - 1) * 0.02, H = rows * p.h + (rows - 1) * 0.02, a = tilt * PI / 180, st = sin(a), ct = cos(a), n = b.seg(14, 8), size = clamp(sqrt(W * H) * 0.32, 0.26, 0.6); // height of the battery box
+    if (p.mount === 'post') {
+      // the post is never so short that the panels touch the ground
+      const k = clamp(sqrt(W * H) / 1.8, 0.45, 4), r = 0.05 * k, d = MODULE / 2 + RAIL + 0.12 * k, y = max(p.post, H / 2 * st + 0.15 - d * ct, 0.42 * k), foot = clamp(max(W, H) * 0.36, 0.3, 3.5), y0 = 0.1 * k;
+      for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, 45 + i * 90, 0], () => {
+        b.extrude([[r * 0.7, 0], [foot, 0], [foot, y0 * 0.4], [r * 0.9, y0 * 1.3], [r * 0.7, y0 * 1.3]], r * 1.5, { rot: [0, -90, 0], mat: 'steel', bev: r * 0.12 }); b.box(r * 2.4, y0 * 0.24, r * 2.6, { at: [0, y0 * 0.12, foot - r * 0.6], mat: 'dark', bev: r * 0.1 }); b.stud(r * 0.36, [0, y0 * 0.46, foot - r * 1.1], 'y', { mat: 'bolt' });
+      });
+      b.cyl(r * 1.9, y0 * 1.9, n, { at: [0, y0 * 0.95, 0], mat: 'steel', bev: r * 0.2 }); b.cyl(r, y - 0.2 * k, n, { at: [0, (y - 0.2 * k) / 2, 0], mat: 'steel', bev: 0 }); b.cyl(r * 1.3, r * 0.7, n, { at: [0, y - 0.24 * k, 0], mat: 'dark', bev: r * 0.12 });
+      b.moving('Head', [0, y, 0], [0, p.yaw, 0], () => { b.box(0.21 * k, 0.05 * k, 0.12 * k, { at: [0, -0.18 * k, 0], mat: 'steel', bev: 0.008 * k }); for (const s of [1, -1]) { b.box(0.024 * k, 0.24 * k, 0.1 * k, { at: [s * 0.093 * k, -0.075 * k, 0], mat: 'steel', bev: 0.006 * k }); b.cyl(0.026 * k, 0.026 * k, b.seg(10, 6), { at: [s * 0.115 * k, 0, 0], rot: [0, 0, 90], mat: 'bolt', bev: 0.004 * k }); } });
+      b.moving('Panel', [0, y, 0], [tilt - 90, p.yaw, 0], () => {
+        b.cyl(0.02 * k, 0.21 * k, b.seg(9, 6), { rot: [0, 0, 90], mat: 'bolt', bev: 0 }); b.box(0.13 * k, 0.09 * k, 0.15 * k, { at: [0, 0, 0.03 * k], mat: 'dark', bev: 0.01 * k }); b.box(min(W * 0.5, 0.6 * k), 0.06 * k, 0.04 * k, { at: [0, 0, 0.1 * k], mat: 'steel', bev: 0.006 * k });
+        for (const s of [1, -1]) b.box(0.05 * k, H * 0.86, 0.03 * k, { at: [s * min(W * 0.22, 0.27 * k), 0, 0.105 * k], mat: 'steel', bev: 0.005 * k }); b.group([0, 0, d], null, () => solarField(b, p));
+      });
+      if (p.box) cabin(b, 0, -(foot * 0.55 + size * 0.84), size, [0, max(y0 * 2.4, size * 0.64), -r * 0.8]);
+    } else {
+      const roof = p.mount === 'roof', low = roof ? 0.2 : p.lift, back = MODULE / 2 + RAIL, yc = low + H / 2 * st + back * ct, t = 0.05, zr = -back - t / 2, pitch = H * ct + H * st * 0.9 + 0.7, m = W < 0.7 ? 1 : round(W / 2.2) + 1, hold = y => [y * st + zr * ct + yc, -y * ct + zr * st]; // height and z of a point on the sloping beam
+      for (let l = 0; l < p.lines; l++) b.group([0, 0, ((p.lines - 1) / 2 - l) * pitch], null, () => {
+        b.group([0, yc, 0], [tilt - 90, 0, 0], () => solarField(b, p));
+        for (let i = 0; i < m; i++) b.group([lerp(-W / 2, W / 2, (i + 0.35) / (m - 0.3)), 0, 0], null, () => {
+          const e = H * 0.36, [y1, z1] = hold(-e), [y2, z2] = hold(e), base = roof ? 0.05 : 0; b.group([0, yc, 0], [tilt - 90, 0, 0], () => b.box(t, H * 0.92, t, { at: [0, 0, zr], mat: 'steel', bev: 0.005 }));
+          for (const [y, z] of [[y1, z1], [y2, z2]]) { if (y - base > 0.02) b.box(t * 0.9, y - base, t * 0.9, { at: [0, (y + base) / 2, z], mat: 'steel', bev: 0.004 }); if (!roof) { b.box(0.2, 0.12, 0.2, { at: [0, 0.06, z], mat: 'concrete', bev: 0.012 }); b.box(0.12, 0.012, 0.12, { at: [0, 0.126, z], mat: 'steel', bev: 0 }); } }
+          if (roof) { b.box(t, base, z1 - z2 + 0.54, { at: [0, base / 2, (z1 + z2) / 2], mat: 'steel', bev: 0.005 }); for (const z of [z1 + 0.16, z2 - 0.16]) b.box(0.4, 0.09, 0.19, { at: [0, base + 0.045, z], mat: 'concrete', bev: 0.012 }); }
+          if (y2 - y1 > 0.35) { const [y3, z3] = hold(e * 0.05); rod(b, [0, lerp(base, y2, 0.25), z2], [0, y3, z3], t * 0.42, 'steel'); }
+        });
+        if (p.box && !l) { const [y, z] = hold(H * 0.36); cabin(b, W / 2 + size * 0.85, z + size / 2, size, [lerp(-W / 2, W / 2, (m - 0.65) / (m - 0.3)), min(y * 0.6, 0.5), z]); }
+      });
+    }
+    PS.drop(b);
   }
 });
 })();
