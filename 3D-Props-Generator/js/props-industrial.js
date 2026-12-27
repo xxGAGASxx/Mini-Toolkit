@@ -1,4 +1,4 @@
-/* Industrial: pipeline, ventilation pipes, steel beams, conveyor, generator, vent fan, control panel, storage tank,
+/* Industrial: pipeline, ventilation pipes, steel beams, conveyor, generator, fans, control panel, storage tank,
  * warehouse shelf, IBC tank, fuse box, trash bags, wheelbarrow, hand truck,
  * cement bags, gas tank, antenna, solar panel, air conditioner, lamp, escalator */
 (function () {
@@ -205,22 +205,204 @@ prop({
   }
 });
 
-prop({
-  id: 'fan', name: 'Vent fan', cat: 'Industrial', style: { wonk: 0, grad: 0.3, edge: 0.4 },
-  params: [R('s', 'Size', 0.3, 2.4, 0.05, 0.9, 'm'), R('d', 'Depth', 0.1, 0.5, 0.02, 0.24), R('blades', 'Blades', 3, 9, 1, 5), R('pitch', 'Blade angle', 10, 60, 1, 32, '°'), R('turn', 'Blade position', 0, 120, 1, 12, '°'), S('guard', 'Guard', { ring: 'Rings', bars: 'Bars', none: 'None' }, 'ring'), T('feet', 'Feet', true)],
-  colors: { frame: ['Frame', '#6d7f8a', 0.5, 0.4], inner: ['Inside', '#333c43', 0.7], blade: ['Blades', '#e39a32', 0.45, 0.2], hub: ['Hub', '#454f57', 0.45, 0.5], guard: ['Guard', '#c0c8cd', 0.35, 0.8], bolt: ['Bolts', '#d5dadd', 0.3, 0.85] },
-  make(b, p) {
-    const { s } = p, d = s * p.d, r = s * 0.43, y = s / 2 + (p.feet ? s * 0.09 : 0), n = b.seg(26, 14), m = [2, 3, 5][b.detail];
-    b.group([0, y, 0], null, () => {
-      const h = s / 2, N = 4 * m * 2, sq = Array.from({ length: N }, (_, i) => { const a = PI / 4 + PI * 2 * i / N, c = cos(a), e = sin(a), k = h / max(abs(c), abs(e)); return [c * k, e * k]; }), ci = Array.from({ length: N }, (_, i) => { const a = PI / 4 + PI * 2 * i / N; return [cos(a) * r, sin(a) * r]; }), V = [], F = [], ring = (P, z) => P.map(v => (V.push([v[0], v[1], z]), V.length - 1)), bv = max(0.0005, b.bev(s * 0.016)), of = ring(sq.map(v => [v[0] * (1 - bv / h), v[1] * (1 - bv / h)]), d / 2), o1 = ring(sq, d / 2 - bv), o2 = ring(sq, -d / 2 + bv), ob = ring(sq.map(v => [v[0] * (1 - bv / h), v[1] * (1 - bv / h)]), -d / 2), cf = ring(ci, d / 2), cb = ring(ci, -d / 2), link = (A, B, sl, e) => { for (let i = 0; i < N; i++) { const j = (i + 1) % N; F.push({ v: [A[i], A[j], B[j], B[i]], s: sl, e: e }); } };
-      link(of, cf, 'frame'); link(o1, of, 'frame', 1); link(o2, o1, 'frame'); link(ob, o2, 'frame', 1); link(cb, ob, 'frame'); link(cf, cb, 'inner'); b.push(V, F, { mat: 'frame', smooth: 40 });
-      for (const x of [1, -1]) for (const e of [1, -1]) for (const z of [1, -1]) b.stud(s * 0.022, [x * s * 0.43, e * s * 0.43, z * d / 2], z > 0 ? 'z' : '-z', { mat: 'bolt' }); b.box(r * 2 + 0.01, s * 0.07, d * 0.16, { at: [0, 0, -d * 0.36], mat: 'hub', bev: s * 0.008 }); b.cyl(s * 0.085, d * 0.4, b.seg(14, 8), { at: [0, 0, -d * 0.24], rot: [90, 0, 0], mat: 'hub', bev: s * 0.01 });
-      if (p.guard !== 'none') { const z = d / 2 + s * 0.012, t = s * 0.007; if (p.guard === 'ring') { for (const k of [0.98, 0.76, 0.54, 0.32]) b.ring(r * k, t, k > 0.6 ? n : b.seg(18, 10), 4, { at: [0, 0, z], rot: [90, 0, 0], mat: 'guard' }); for (let i = 0; i < 4; i++) b.box(r * 2, t * 1.8, t * 1.8, { at: [0, 0, z - t], rot: [0, 0, i * 45 + 22.5], mat: 'guard', bev: 0 }); b.cyl(r * 0.16, t * 3, b.seg(12, 8), { at: [0, 0, z], rot: [90, 0, 0], mat: 'guard', bev: t * 0.5 }); } else { const c = 9; for (let i = 0; i < c; i++) { const x = r * 0.98 * ((i + 0.5) / c * 2 - 1); b.box(t * 1.6, Math.sqrt(1 - (x / r) ** 2) * r * 2 + s * 0.03, t * 1.6, { at: [x, 0, z], mat: 'guard', bev: 0 }); } b.box(r * 2 + s * 0.02, t * 1.8, t * 1.8, { at: [0, 0, z - t * 1.2], mat: 'guard', bev: 0 }); } }
+/* ---------- fan ---------- */
+/* A moving part that spins by deg round its own +z axis, inside whatever groups are open. Its node carries the full tilt,
+ * so in a game engine the part turns round its local z. */
+const spinning = (b, name, at, deg, fn) => {
+  const m = b.m, c = cos(deg * PI / 180), s = sin(deg * PI / 180), r = i => c * m[i] + s * m[i + 1], D = 180 / PI;
+  b.moving(name, PS.apply(m, at), [Math.atan2(c * m[9] - s * m[8], m[10]) * D, Math.asin(clamp(-r(8), -1, 1)) * D, Math.atan2(r(4), r(0)) * D], fn);
+};
+/* Pressed blades facing +z. o: n, r0, r1, w(v) chord at 0..1 along the blade, pitch, lim (half the room along z), t, sweep, round. */
+const fanBlades = (b, o) => {
+  const nv = [3, 6, 10][b.detail], nu = [2, 3, 5][b.detail];
+  const at = (u, k, f) => {
+    const v = 1 - (1 - k) ** 1.5, q = lerp(o.r0, o.r1, v), a = o.pitch * PI / 180 * lerp(1.2, 0.85, v), e = max(0, (v - 0.62) / 0.38), w = min(o.w(v), q * PI * 2 / o.n * 0.92 / cos(a)) * sqrt(1 - e ** 2.6 * o.round);
+    const g = (u - 0.5) * w * cos(a) / q + (o.sweep || 0) * v * v, z = (u - 0.5) * 2 * min(w / 2 * sin(a), o.lim) + (0.25 - (u - 0.5) ** 2) * w * 0.28 + f * o.t / 2;
+    return [sin(g) * q, cos(g) * q, z];
+  };
+  for (let i = 0; i < o.n; i++) b.group([0, 0, 0], [0, 0, i * 360 / o.n], () => PS.sheet(b, nu, nv, at, { mat: 'blade', smooth: 60 }));
+};
+/* Domed wire guard: starts at radius R and height z, ends at radius ri, D further along z (negative for the back).
+ * rings: concentric wires on a few ribs, otherwise wires that run out from the middle. */
+const fanCage = (b, o) => {
+  const { R, D, ri } = o, z0 = o.z || 0, a0 = Math.asin((ri / R) ** (1 / 0.7)), c = o.rings ? [3, 5, 8][b.detail] : [4, 8, 11][b.detail], at = a => [R * sin(a) ** 0.7, z0 + D * max(0, cos(a)) ** 0.7], side = b.detail ? 4 : 3;
+  const hoop = (r, z, t) => b.ring(r, t, b.seg(r > R * 0.6 ? 28 : 18, 12), side, { at: [0, 0, z], rot: [90, 0, 0], mat: 'guard' });
+  const n = o.rings ? 8 : max(6, round(o.n * [0.5, 1, 1.4][b.detail])), t = o.t;
+  for (let i = 0; i < n; i++) { const f = PI * 2 * (i + 0.5) / n, P = []; for (let j = 0; j <= c; j++) { const [r, z] = at(lerp(a0, PI / 2, j / c)), g = f + (o.swirl || 0) * (1 - r / R); P.push([sin(g) * r, cos(g) * r, z]); } b.sweep(P, o.rings ? t * 1.25 : t, side, { mat: 'guard' }); }
+  if (o.rings) { const m = max(3, round(o.n / 4 * [0.6, 1, 1.4][b.detail])); for (let i = 0; i < m; i++) { const [r, z] = at(lerp(a0, PI / 2, i / m)); hoop(r, z + Math.sign(D) * t * 1.6, t); } }
+  else { const [r, z] = at(lerp(a0, PI / 2, 0.45)); hoop(r, z - Math.sign(D) * t * 1.5, t); hoop(ri, at(a0)[1], t * 1.3); }
+  return at(a0)[1];
+};
+/* Motor along z with cooling fins, from z0 (rear) to z1. */
+const finMotor = (b, r, z0, z1) => {
+  const l = z1 - z0, n = [0, 14, 22][b.detail], sg = b.seg(20, 10);
+  b.group([0, 0, 0], [90, 0, 0], () => {
+    b.lathe([[r * 0.3, z0 - l * 0.1], [r * 0.78, z0 - l * 0.06], [r * 0.93, z0 + l * 0.04], [r * 0.93, z0 + l * 0.2], [r * 0.86, z0 + l * 0.22], [r * 0.86, z1 - l * 0.16], [r * 0.95, z1 - l * 0.14], [r * 0.95, z1 - l * 0.03], [r * 0.5, z1], [r * 0.2, z1 + l * 0.02]], sg, { mat: 'hub', smooth: 45 });
+    for (let i = 0; i < n; i++) b.group([0, 0, 0], [0, i * 360 / n, 0], () => b.box(r * 0.05, l * 0.6, r * 0.16, { at: [0, z0 + l * 0.53, r * 0.9], mat: 'hub', bev: 0 }));
+  });
+  if (b.detail) for (let i = 0; i < 6; i++) quad(b, r * 0.09, r * 0.36, { at: [cos(i * PI / 3) * r * 0.5, sin(i * PI / 3) * r * 0.5, z0 - l * 0.085], rot: [0, 180, i * 60 + 90], mat: 'inner' });
+};
+/* Motor, guard and blades on a joint at the origin. e: height of the axis above it. Table fans get a smooth case and wires, others fins and rings. */
+const fanHead = (b, p, e) => {
+  const s = p.size, R = s / 2, home = p.type === 'table', zc = s * (home ? 0.22 : 0.24), F = s * (home ? 0.13 : 0.1), B = s * (home ? 0.1 : 0.09), t = s * (home ? 0.0042 : 0.0048), ri = R * (home ? 0.24 : 0.26), rm = s * (home ? 0.095 : 0.115), z1 = zc - B * 0.98;
+  b.group([0, e, 0], null, () => {
+    if (home) {
+      const z0 = -s * 0.17; b.lathe([[0, z0], [rm * 0.42, z0 + s * 0.006], [rm * 0.76, z0 + s * 0.028], [rm * 0.95, z0 + s * 0.07], [rm, z0 + s * 0.13], [rm, z1 - s * 0.03], [rm * 1.1, z1 - s * 0.012], [rm * 1.1, z1]], b.seg(22, 12), { rot: [90, 0, 0], mat: 'body', smooth: 60 });
+      const n = b.detail ? 9 : 0; for (let i = 0; i < n; i++) b.group([0, 0, 0], [0, 0, (i - (n - 1) / 2) * 17], () => b.box(s * 0.007, s * 0.004, s * 0.085, { at: [0, rm, 0], mat: 'inner', bev: 0 }));
+      b.ring(rm * 1.005, s * 0.005, b.seg(22, 12), 4, { at: [0, 0, z1 - s * 0.034], rot: [90, 0, 0], mat: 'trim' });
+      b.group([0, rm * 0.86, -s * 0.105], [-14, 0, 0], () => { b.cyl(s * 0.008, s * 0.05, b.seg(8, 6), { at: [0, s * 0.02, 0], mat: 'bolt', bev: 0 }); b.cyl(s * 0.019, s * 0.024, b.seg(12, 8), { at: [0, s * 0.052, 0], mat: 'trim', bev: s * 0.005 }); }); // oscillation knob
+    } else {
+      finMotor(b, rm, -s * 0.17, z1 - s * 0.004); b.box(s * 0.09, s * 0.05, s * 0.13, { at: [0, rm + s * 0.02, -s * 0.045], mat: 'body', bev: s * 0.008 }); b.cyl(s * 0.014, s * 0.02, b.seg(10, 7), { at: [0, rm + s * 0.052, -s * 0.045], mat: 'trim', bev: s * 0.004 });
+    }
+    const cage = { R, ri, t, n: p.wires, rings: !home };
+    const zb = fanCage(b, Object.assign({}, cage, { D: -B, z: zc, ri: ri * 1.1 })), zf = fanCage(b, Object.assign({}, cage, { D: F, z: zc, swirl: 0.55 }));
+    b.cyl(ri * 1.1, s * 0.012, b.seg(20, 10), { at: [0, 0, zb], rot: [90, 0, 0], mat: home ? 'body' : 'guard', bev: s * 0.003 });
+    b.ring(R, t * 2.2, b.seg(36, 16), b.detail ? 6 : 4, { at: [0, 0, zc], rot: [90, 0, 0], mat: 'guard' });
+    for (let i = 0; i < 4; i++) b.group([0, 0, zc], [0, 0, i * 90 + 45], () => b.box(s * 0.03, s * 0.016, s * 0.034, { at: [0, R, 0], mat: 'hub', bev: s * 0.004 }));
+    b.lathe([[ri * 1.04, -s * 0.008], [ri * 1.04, s * 0.005], [ri * 0.92, s * 0.012], [ri * 0.72, s * 0.013], [ri * 0.6, s * 0.018], [0, s * 0.024]], b.seg(24, 12), { at: [0, 0, zf], rot: [90, 0, 0], mat: 'body', smooth: 40, caps: 'bottom', slot: i => i > 2 ? 'trim' : 'body' });
+    b.cyl(s * 0.013, zc - z1 + s * 0.02, b.seg(8, 6), { at: [0, 0, (zc + z1) / 2], rot: [90, 0, 0], mat: 'bolt', bev: 0 });
+    spinning(b, 'Blades', [0, 0, zc], p.turn, () => {
+      const h = s * 0.045, rh = s * (home ? 0.058 : 0.066);
+      b.lathe([[rh * 0.94, -h * 0.75], [rh, h * 0.3], [rh * 0.84, h * 0.72], [rh * 0.4, h * 0.95], [0, h]], b.seg(18, 10), { rot: [90, 0, 0], mat: home ? 'blade' : 'hub', smooth: 60, caps: 'bottom' });
+      fanBlades(b, { n: p.blades, r0: rh * 0.8, r1: R * 0.88, w: v => s * (home ? lerp(0.13, 0.33, v ** 0.8) : lerp(0.12, 0.24, v)) * min(1, 5 / p.blades + 0.1), pitch: p.pitch, lim: s * 0.05, t: s * (home ? 0.007 : 0.005), sweep: home ? 0.35 : 0.22, round: home ? 0.78 : 0.45 });
+      if (!home && b.detail) for (let i = 0; i < p.blades; i++) b.group([0, 0, 0], [0, 0, i * 360 / p.blades], () => { for (const y of [1.25, 1.7]) b.stud(s * 0.008, [0, rh * y, s * 0.012], 'z', { mat: 'bolt' }); });
     });
-    b.moving('Blades', [0, y, d * 0.08], [0, 0, p.turn], () => { b.lathe([[s * 0.09, -d * 0.16], [s * 0.09, d * 0.06], [s * 0.066, d * 0.15], [0, d * 0.18]], b.seg(14, 8), { rot: [90, 0, 0], mat: 'hub', caps: 'bottom', smooth: 50 }); for (let i = 0; i < p.blades; i++) b.group([0, 0, 0], [0, 0, i * 360 / p.blades], () => PS.sheet(b, 2, 2 + b.detail, (u, v, f) => { const R0 = lerp(s * 0.07, r * 0.94, v), W = s * lerp(0.1, 0.2, Math.sqrt(v)) * min(1, 6.5 / p.blades + 0.1), a = p.pitch * PI / 180 * lerp(1.25, 0.8, v), x = (u - 0.5) * W * 1.9; return [x * cos(a) + (v * v) * s * 0.05, R0, x * sin(a) * min(1, d / (W * 1.9 * sin(a)) * 0.6) + f * s * 0.005 + (0.25 - (u - 0.5) ** 2) * s * 0.05]; }, { mat: 'blade', smooth: 60 })); });
-    if (p.feet) for (const e of [1, -1]) { b.box(s * 0.1, s * 0.1, d * 0.6, { at: [e * s * 0.34, s * 0.055, 0], mat: 'hub', bev: s * 0.01 }); b.box(s * 0.15, s * 0.03, d * 1.5, { at: [e * s * 0.34, s * 0.015, 0], mat: 'hub', bev: s * 0.006 }); }
+  });
+};
+/* Height the joint needs so that the guard clears y = 0 at every tilt. */
+const headRoom = (p, e) => { const s = p.size; let lo = 0; for (const t of [-15, 0, 20, 40, 60]) for (const z of [0.12, 0.23, 0.33]) lo = min(lo, (e - s / 2 * (z === 0.23 ? 1.02 : 0.75)) * cos(t * PI / 180) + z * s * sin(t * PI / 180)); return -lo; };
+/* Loose cable from A to B, pulled towards C. */
+const bezier = (b, A, C, B) => { const n = [4, 8, 14][b.detail]; return Array.from({ length: n + 1 }, (_, i) => { const u = i / n, v = 1 - u; return [0, 1, 2].map(e => A[e] * v * v + C[e] * 2 * u * v + B[e] * u * u); }); };
+/* Star knob on a screw along +x. */
+const starKnob = (b, r, o) => b.group(o.at, o.rot, () => { b.cyl(r * 0.3, r * 1.4, b.seg(8, 6), { at: [r * 0.5, 0, 0], rot: [0, 0, 90], mat: 'bolt', bev: 0 }); b.cyl(r * 0.8, r * 0.7, b.seg(12, 8), { at: [r * 1.4, 0, 0], rot: [0, 0, 90], mat: 'trim', bev: r * 0.12 }); if (b.detail) for (let i = 0; i < 5; i++) b.group([r * 1.4, 0, 0], [i * 72, 0, 0], () => b.cyl(r * 0.28, r * 0.68, 7, { at: [0, r * 0.78, 0], rot: [0, 0, 90], mat: 'trim', bev: 0 })); });
+
+const FAN = {
+  /* Built down from the ceiling at y = 0. */
+  ceiling(b, p) {
+    const k = p.size / 1.3, R = p.size / 2, wood = p.board === 'wood', n = b.seg(26, 14), Y = -p.drop - 0.075 * k, yb = Y - 0.128 * k, L = (P, o) => b.lathe(P.map(q => [q[0] * k, q[1] * k]), n, Object.assign({ smooth: 45 }, o));
+    L([[0.018, -0.075], [0.034, -0.072], [0.052, -0.056], [0.066, -0.032], [0.073, -0.01], [0.073, 0]], { mat: 'body' }); L([[0.0735, -0.012], [0.077, -0.01], [0.077, -0.003], [0.073, -0.002]], { mat: 'trim', caps: false });
+    b.cyl(0.0125 * k, p.drop + 0.06 * k, b.seg(12, 7), { at: [0, -0.045 * k - p.drop / 2, 0], mat: 'stand', bev: 0 });
+    b.group([0, Y, 0], null, () => {
+      L([[0.05, -0.004], [0.05, 0.004], [0.036, 0.022], [0.026, 0.05], [0.018, 0.058]], { mat: 'trim' });
+      L([[0.07, -0.112], [0.1, -0.106], [0.122, -0.092], [0.13, -0.074], [0.13, -0.042], [0.122, -0.024], [0.1, -0.01], [0.05, 0]], { mat: 'body' });
+      L([[0.129, -0.066], [0.1335, -0.064], [0.1335, -0.052], [0.129, -0.05]], { mat: 'trim', caps: false });
+      const m = [0, 16, 28][b.detail]; for (let i = 0; i < m; i++) b.group([0, 0, 0], [0, i * 360 / m, 0], () => b.box(0.007 * k, 0.003 * k, 0.034 * k, { at: [0, -0.0125 * k, 0.103 * k], rot: [33, 0, 0], mat: 'inner', bev: 0 }));
+    });
+    b.moving('Blades', PS.apply(b.m, [0, yb, 0]), [0, p.turn, 0], () => {
+      b.cyl(0.092 * k, 0.018 * k, n, { mat: 'hub', bev: 0.004 * k });
+      const x0 = 0.185 * k, l = R - x0, few = min(1, 6.5 / p.blades), wr = (wood ? 0.118 : 0.13) * k * few, wt = (wood ? 0.15 : 0.1) * k * few, t = (wood ? 0.009 : 0.0045) * k, W = x => lerp(wr, wt, x / l + 0.5), a = min(p.pitch, 40);
+      const board = PS.rrect(l, wt, wt * (wood ? 0.32 : 0.12), [2, 4, 7][b.detail]).map(q => [q[0], q[1] * W(q[0]) / wt]);
+      for (let i = 0; i < p.blades; i++) b.group([0, 0, 0], [0, i * 360 / p.blades, 0], () => {
+        const f = b.fork();
+        b.box(0.075 * k, 0.012 * k, 0.034 * k, { at: [0.105 * k, -0.004 * k, 0], mat: 'hub', bev: 0.003 * k });
+        b.group([0, 0, 0], [a - 90, 0, 0], () => { // the blade lies in x/y, its top side on +z
+          b.extrude(board, t, { at: [x0 + l / 2, 0, 0], mat: wood ? 'wood' : 'blade', bev: t * 0.3, tint: f.sym(1) });
+          const w = wr * 0.36, z = -t / 2 - 0.0028 * k; // blade iron
+          b.extrude([[0.11 * k, -w * 0.4], [0.165 * k, -w * 0.34], [0.2 * k, -w], [0.236 * k, -w], [0.25 * k, -w * 0.42], [0.285 * k, -w * 0.3], [0.295 * k, 0], [0.285 * k, w * 0.3], [0.25 * k, w * 0.42], [0.236 * k, w], [0.2 * k, w], [0.165 * k, w * 0.34], [0.11 * k, w * 0.4]], 0.0056 * k, { at: [0, 0, z], mat: 'hub', bev: 0.0012 * k });
+          for (const [x, y] of [[0.218, -0.68], [0.218, 0.68], [0.274, 0]]) for (const e of [1, -1]) b.stud(0.0068 * k, [x * k, y * w, e > 0 ? t / 2 : z - 0.0028 * k], e > 0 ? 'z' : '-z', { mat: 'bolt' });
+          if (wood) for (const e of [1, -1]) b.group([x0 + l / 2, 0, e * (t / 2 + 0.0007)], [e > 0 ? 0 : 180, 0, 0], () => { const m = [0, 5, 9][b.detail]; for (let j = 0; j < m; j++) { const y = ((j + 0.5) / m - 0.5) * wr * 0.84 + f.sym(0.003 * k), c = f.sym(l * 0.16) + l * 0.06, h = l * f.range(0.12, 0.26), g = 0.0011 * k, d = f.sym(0.004 * k); b.crack([[c - h, y], [c, y - g + d], [c + h, y], [c, y + g + d]], { mat: 'grain' }); } });
+          else for (const e of [1, -1]) b.box(l * 0.62, 0.014 * k, 0.005 * k, { at: [x0 + l * 0.58, 0, e * t / 2], mat: 'blade', bev: 0.002 * k });
+        });
+      });
+    });
+    b.group([0, yb - 0.01 * k, 0], null, () => {
+      L([[0.03, -0.062], [0.066, -0.058], [0.074, -0.046], [0.074, -0.012], [0.066, 0]], { mat: 'body' }); L([[0.0735, -0.034], [0.077, -0.032], [0.077, -0.026], [0.0735, -0.024]], { mat: 'trim', caps: false });
+      if (p.light) { L([[0.088, -0.078], [0.094, -0.072], [0.09, -0.06], [0.06, -0.054]], { mat: 'trim' }); ball(b, 0.092 * k, { at: [0, -0.076 * k, 0], to: 0, ry: 0.72, seg: 26, mat: 'light' }); }
+      else L([[0, -0.084], [0.01, -0.081], [0.014, -0.073], [0.01, -0.066], [0.03, -0.06]], { mat: 'trim', caps: false });
+      if (p.chain) for (const [x, h] of p.light ? [[1, 0.2], [-1, 0.25]] : [[1, 0.2]]) b.group([x * 0.079 * k, -0.03 * k, 0], null, () => { // pull chains hang outside the lamp
+        const X = x * 0.022 * k, H = h * k; b.sweep([[-x * 0.008 * k, 0, 0], [X * 0.7, -0.002 * k, 0], [X, -0.016 * k, 0], [X, -H, 0]], 0.0016 * k, 4, { mat: 'trim' });
+        const m = b.detail ? round(h / (b.detail > 1 ? 0.0085 : 0.014)) : 0; for (let i = 1; i < m; i++) ball(b, 0.0034 * k, { at: [X, -0.016 * k - (H - 0.02 * k) * i / m, 0], rings: b.detail > 1 ? 4 : 3, seg: b.detail > 1 ? 4 : 5, mat: 'trim' });
+        b.lathe([[0, -0.034], [0.0075, -0.03], [0.009, -0.02], [0.004, -0.004], [0.0025, 0]].map(q => [q[0] * k, q[1] * k]), b.seg(10, 6), { at: [X, -H, 0], mat: wood ? 'wood' : 'trim', smooth: 60 });
+      });
+    });
+  },
+  heavy(b, p) {
+    const s = p.size, R = s / 2, n = b.seg(40, 18), r = s * 0.017;
+    if (p.stand !== 'drum') { // guard on a pedestal or a wall bracket
+      const e = s * 0.15, wall = p.stand === 'wall', y = (wall ? s * 0.1 : s * 0.09 + p.h) + headRoom(p, e), pr = s * 0.034, end = [0, y - s * 0.012, 0]; let tail;
+      b.group([0, y, 0], [-p.tilt, p.pan, 0], () => { fanHead(b, p, e); for (const x of [1, -1]) b.box(s * 0.014, s * 0.1, s * 0.07, { at: [x * s * 0.041, s * 0.022, 0], mat: 'stand', bev: s * 0.004 }); b.box(s * 0.096, s * 0.014, s * 0.1, { at: [0, s * 0.052, 0], mat: 'stand', bev: s * 0.004 }); starKnob(b, s * 0.026, { at: [s * 0.048, 0, 0] }); tail = PS.apply(b.m, [0, e - s * 0.06, -s * 0.16]); });
+      b.cyl(s * 0.03, s * 0.07, b.seg(14, 8), { at: end, rot: [0, 0, 90], mat: 'hub', bev: s * 0.005 });
+      if (wall) {
+        const Z = -s * 0.52; b.box(s * 0.2, s * 0.3, s * 0.022, { at: [0, y - s * 0.17, Z], mat: 'stand', bev: s * 0.006 }); for (const x of [1, -1]) for (const v of [1, -1]) b.stud(s * 0.014, [x * s * 0.075, y - s * 0.17 + v * s * 0.12, Z + s * 0.011], 'z', { mat: 'bolt', always: true });
+        b.sweep(rounded(b, [[0, y - s * 0.09, Z], [0, y - s * 0.09, 0], [0, y, 0]], s * 0.08), pr, b.seg(14, 8), { mat: 'stand' }); b.sweep([[0, y - s * 0.28, Z], [0, y - s * 0.1, -s * 0.2]], pr * 0.6, b.seg(10, 6), { mat: 'stand' });
+        const w = [s * 0.05, y - s * 0.04, Z + s * 0.02]; b.sweep(bezier(b, tail, [tail[0], tail[1] - s * 0.2, tail[2] - s * 0.08], w), s * 0.008, b.seg(7, 5), { mat: 'inner' });
+      } else {
+        const br = s * 0.33, m = y * 0.52; b.lathe([[br, 0], [br, s * 0.028], [br * 0.97, s * 0.036], [br * 0.86, s * 0.042], [br * 0.3, s * 0.062], [br * 0.22, s * 0.075], [br * 0.18, s * 0.12], [pr * 1.2, s * 0.13]], n, { mat: 'stand', smooth: 35 });
+        for (let i = 0; i < 4; i++) { const a = (i + 0.5) * PI / 2; b.stud(s * 0.012, [sin(a) * br * 0.55, s * 0.053, cos(a) * br * 0.55], 'y', { mat: 'bolt' }); }
+        b.cyl(pr * 1.2, m - s * 0.06, b.seg(16, 8), { at: [0, (m + s * 0.06) / 2, 0], mat: 'stand', bev: 0 }); b.cyl(pr * 0.86, y - m, b.seg(14, 8), { at: [0, (y + m) / 2, 0], mat: 'bolt', bev: 0 });
+        b.cyl(pr * 1.6, s * 0.07, b.seg(16, 8), { at: [0, m, 0], mat: 'hub', bev: s * 0.008 }); starKnob(b, s * 0.026, { at: [pr * 1.45, m, 0] });
+        const w = [0, m + s * 0.05, -pr * 1.1]; b.sweep(bezier(b, tail, [tail[0], (tail[1] + w[1]) / 2 - s * 0.1, tail[2] - s * 0.16], w), s * 0.008, b.seg(7, 5), { mat: 'inner' });
+      }
+      return;
+    }
+    // drum in a tubular frame, tilting on its side pivots
+    const D = s * p.depth, wr = p.wheels ? s * 0.085 : r, y = hypot(R + s * 0.02, D / 2 + s * 0.03) + r * 2 + s * 0.03, X = R + s * 0.062;
+    b.group([0, y, 0], [-p.tilt, 0, 0], () => {
+      const h = s * 0.009, v = D / 2, c = s * 0.012, P = [[R, -v]]; for (const e of [-0.27, 0.27]) P.push([R, e * D - s * 0.02], [R + h, e * D - s * 0.01], [R + h, e * D + s * 0.01], [R, e * D + s * 0.02]); P.push([R, v], [R - c, v], [R - c, -v]);
+      b.lathe(P, n, { closed: true, rot: [90, 0, 0], mat: 'body', smooth: 40, slot: i => i === P.length - 2 ? 'inner' : 'body' });
+      for (const e of [1, -1]) { b.ring(R, s * 0.013, n, b.detail ? 6 : 4, { at: [0, 0, e * v], rot: [90, 0, 0], mat: 'body' }); const z = fanCage(b, { R: R * 0.985, D: e * s * 0.026, z: e * v, ri: R * 0.2, t: s * 0.0048, n: p.wires, rings: true }); b.cyl(R * 0.215, s * 0.012, b.seg(18, 9), { at: [0, 0, z], rot: [90, 0, 0], mat: e > 0 ? 'trim' : 'guard', bev: s * 0.004 }); }
+      const l = min(s * 0.24, D * 0.42), zm = -D * 0.36; finMotor(b, s * 0.1, zm, zm + l); for (const a of [0, 60, 120]) b.box(R * 2 - s * 0.02, s * 0.034, s * 0.012, { at: [0, 0, zm + l * 0.12], rot: [0, 0, a], mat: 'stand', bev: s * 0.003 });
+      const zb = D * 0.2; b.cyl(s * 0.014, zb - zm - l + s * 0.02, b.seg(8, 6), { at: [0, 0, (zb + zm + l) / 2], rot: [90, 0, 0], mat: 'bolt', bev: 0 });
+      spinning(b, 'Blades', [0, 0, zb], p.turn, () => { const q = s * 0.07, u = min(s * 0.045, D * 0.14); b.lathe([[q, -u * 0.8], [q, u * 0.4], [q * 0.8, u * 0.8], [q * 0.3, u], [0, u]], b.seg(18, 10), { rot: [90, 0, 0], mat: 'hub', caps: 'bottom', smooth: 45 }); fanBlades(b, { n: p.blades, r0: q * 0.85, r1: R * 0.93, w: x => s * lerp(0.13, 0.27, x) * min(1, 5 / p.blades + 0.1), pitch: p.pitch, lim: D * 0.17, t: s * 0.006, sweep: 0.2, round: 0.35 }); });
+      b.sweep(rounded(b, [[-s * 0.13, R - s * 0.004, 0], [-s * 0.11, R + s * 0.062, 0], [s * 0.11, R + s * 0.062, 0], [s * 0.13, R - s * 0.004, 0]], s * 0.03), s * 0.011, b.seg(9, 6), { mat: 'stand', up: [0, 0, 1] }); b.cyl(s * 0.017, s * 0.15, b.seg(12, 7), { at: [0, R + s * 0.062, 0], rot: [0, 0, 90], mat: 'inner', bev: s * 0.004 });
+      b.group([0, 0, 0], [0, 0, -42], () => { b.box(s * 0.12, s * 0.055, min(s * 0.16, D * 0.4), { at: [0, R + s * 0.026, 0], mat: 'hub', bev: s * 0.008 }); b.group([0, R + s * 0.0535, 0], [0, p.turn ? 35 : 0, 0], () => { b.cyl(s * 0.026, s * 0.012, b.seg(14, 8), { at: [0, s * 0.005, 0], mat: 'trim', bev: s * 0.003 }); b.box(s * 0.01, s * 0.012, s * 0.046, { at: [0, s * 0.015, 0], mat: 'trim', bev: s * 0.003 }); }); });
+      for (const e of [1, -1]) { b.box(s * 0.016, s * 0.11, s * 0.11, { at: [e * (R + s * 0.006), 0, 0], mat: 'stand', bev: s * 0.004 }); b.cyl(s * 0.02, s * 0.06, b.seg(10, 7), { at: [e * (R + s * 0.035), 0, 0], rot: [0, 0, 90], mat: 'bolt', bev: 0 }); for (const u of [1, -1]) for (const w of [1, -1]) b.stud(s * 0.009, [e * (R + s * 0.014), u * s * 0.04, w * s * 0.04], e > 0 ? 'x' : '-x', { mat: 'bolt' }); }
+    });
+    const zf = s * 0.36, zr = -s * 0.33, c = b.seg(12, 7);
+    for (const e of [1, -1]) {
+      b.sweep(rounded(b, [[e * X, r, zf], [e * X, y + s * 0.05, s * 0.035], [e * X, y + s * 0.05, -s * 0.035], [e * X, wr, zr]], s * 0.06), r, c, { mat: 'stand', up: [1, 0, 0] });
+      b.box(s * 0.022, s * 0.09, s * 0.1, { at: [e * X, y, 0], mat: 'stand', bev: s * 0.005 }); starKnob(b, s * 0.03, { at: [e * (X + s * 0.012), y, 0], rot: [0, e > 0 ? 0 : 180, 0] });
+      b.cyl(r * 1.35, s * 0.05, c, { at: [e * (X - s * 0.02), r * 1.35, zf], rot: [0, 0, 90], mat: 'inner', bev: r * 0.2 });
+      if (p.wheels) b.group([e * (X + s * 0.045), wr, zr], [0, 0, 90], () => { b.lathe(PS.chamfer([[wr * 0.62, -s * 0.022], [wr, -s * 0.022], [wr, s * 0.022], [wr * 0.62, s * 0.022]], b.bev(s * 0.008), true), b.seg(22, 12), { closed: true, mat: 'inner', smooth: 45 }); b.cyl(wr * 0.66, s * 0.03, b.seg(18, 10), { mat: 'trim', bev: s * 0.004 }); b.cyl(wr * 0.24, s * 0.056, b.seg(10, 7), { mat: 'bolt', bev: s * 0.004 }); });
+      else b.cyl(r * 1.35, s * 0.05, c, { at: [e * (X - s * 0.02), r * 1.35, zr], rot: [0, 0, 90], mat: 'inner', bev: r * 0.2 });
+    }
+    b.cyl(r, X * 2, c, { at: [0, r * 1.35, zf], rot: [0, 0, 90], mat: 'stand', bev: 0 }); b.cyl(p.wheels ? r * 0.8 : r, X * 2, c, { at: [0, p.wheels ? wr : r * 1.35, zr], rot: [0, 0, 90], mat: 'stand', bev: 0 });
+  },
+  table(b, p) {
+    const s = p.size, e = s * 0.12, br = s * 0.27, bh = s * 0.075, y = bh + p.h + headRoom(p, e), n = b.seg(34, 16), z0 = -s * 0.02;
+    b.lathe([[br * 0.95, 0], [br * 0.95, s * 0.01], [br, s * 0.012], [br, s * 0.032], [br * 0.96, s * 0.044], [br * 0.84, s * 0.054], [br * 0.4, bh], [br * 0.3, bh + s * 0.012], [br * 0.22, bh + s * 0.05]], n, { mat: 'body', smooth: 50, slot: i => i < 1 ? 'inner' : 'body' });
+    b.ring(br, s * 0.005, n, 4, { at: [0, s * 0.02, 0], rot: null, mat: 'trim' });
+    b.group([0, s * 0.0655, br * 0.68], [14, 0, 0], () => { b.box(s * 0.2, s * 0.018, s * 0.075, { mat: 'inner', bev: s * 0.005 }); for (let i = 0; i < 4; i++) b.box(s * 0.038, s * 0.02, s * 0.05, { at: [(i - 1.5) * s * 0.046, i === 1 ? s * 0.006 : s * 0.011, 0], rot: [i === 1 ? 7 : 0, 0, 0], mat: i ? 'blade' : 'trim', bev: s * 0.004 }); });
+    b.sweep([[0, bh, z0], [0, lerp(bh, y, 0.5), z0], [0, y - s * 0.03, z0 * 0.4], [0, y, 0]], u => s * lerp(0.042, 0.03, u), b.seg(16, 8), { mat: 'body', up: [0, 0, 1] }); b.ring(s * 0.043, s * 0.005, b.seg(16, 8), 4, { at: [0, bh + s * 0.03, z0], mat: 'trim' });
+    b.group([0, y, 0], [-p.tilt, p.pan, 0], () => { b.cyl(s * 0.034, s * 0.072, b.seg(16, 8), { rot: [0, 0, 90], mat: 'body', bev: s * 0.006 }); for (const x of [1, -1]) b.stud(s * 0.017, [x * s * 0.036, 0, 0], x > 0 ? 'x' : '-x', { mat: 'trim' }); b.box(s * 0.05, s * 0.07, s * 0.08, { at: [0, s * 0.035, 0], mat: 'body', bev: s * 0.008 }); fanHead(b, p, e); });
+  },
+  /* Square housing for a wall opening. */
+  vent(b, p) {
+    const s = p.size, d = s * p.depth, r = s * 0.43, h = s / 2, y = h + (p.feet ? s * 0.09 : 0), N = [2, 4, 6][b.detail] * 8, z = d / 2;
+    b.group([0, y, 0], null, () => {
+      const T = Array.from({ length: N }, (_, i) => PI / 4 + PI * 2 * i / N), sq = T.map(a => { const c = cos(a), e = sin(a), k = h / max(abs(c), abs(e)); return [c * k, e * k]; }), ci = T.map(a => [cos(a) * r, sin(a) * r]), bv = max(0.0005, b.bev(s * 0.016)), V = [], F = [];
+      const ring = (P, at, k) => P.map(v => (V.push([v[0] * (k || 1), v[1] * (k || 1), at]), V.length - 1)), link = (A, B, sl, e) => { for (let i = 0; i < N; i++) { const j = (i + 1) % N; F.push({ v: [A[i], A[j], B[j], B[i]], s: sl, e }); } }, k = 1 - bv / h;
+      const lip = s * 0.02, of = ring(sq, z, k), o1 = ring(sq, z - bv), o2 = ring(sq, bv - z), ob = ring(sq, -z, k), f1 = ring(ci, z, 1 + lip / r), f2 = ring(ci, z - lip * 0.8), cb = ring(ci, -z);
+      link(of, f1, 'body'); link(o1, of, 'body', 1); link(o2, o1, 'body'); link(ob, o2, 'body', 1); link(cb, ob, 'body'); link(f1, f2, 'body', 1); link(f2, cb, 'inner'); b.push(V, F, { mat: 'body', smooth: 40 });
+      for (const x of [1, -1]) for (const e of [1, -1]) for (const g of [1, -1]) b.stud(s * 0.02, [x * s * 0.445, e * s * 0.445, g * z], g > 0 ? 'z' : '-z', { mat: 'bolt' });
+      for (const a of [30, 90, 150]) b.box(r * 2 + s * 0.004, s * 0.03, d * 0.08, { at: [0, 0, -d * 0.4], rot: [0, 0, a], mat: 'stand', bev: s * 0.004 }); finMotor(b, s * 0.085, -d * 0.4, -d * 0.06);
+      if (p.guard === 'slats') { const c = [8, 9, 12][b.detail], w = r * 2.08, g = w / c; b.box(s * 0.94, s * 0.94, s * 0.012, { at: [0, 0, z + s * 0.004], mat: 'body', bev: s * 0.003, slots: [0, 0, 0, 0, 0, 'inner'] }); for (const e of [1, -1]) { b.box(s * 0.045, s * 0.94, s * 0.06, { at: [e * s * 0.4475, 0, z + s * 0.029], mat: 'body', bev: s * 0.006 }); b.box(s * 0.85, s * 0.045, s * 0.06, { at: [0, e * s * 0.4475, z + s * 0.029], mat: 'body', bev: s * 0.006 }); } for (let i = 0; i < c; i++) b.box(s * 0.86, g * 1.02, s * 0.007, { at: [0, w * ((i + 0.5) / c - 0.5), z + s * 0.028], rot: [-24, 0, 0], mat: 'guard', bev: s * 0.002 }); }
+      if (p.guard === 'ring') { const f = fanCage(b, { R: r * 1.03, D: s * 0.022, z: z + s * 0.004, ri: r * 0.18, t: s * 0.0055, n: p.wires, rings: true }); b.cyl(r * 0.2, s * 0.012, b.seg(14, 8), { at: [0, 0, f], rot: [90, 0, 0], mat: 'guard', bev: s * 0.004 }); }
+      if (p.guard === 'bars') { const t = s * 0.007, c = 9; for (let i = 0; i < c; i++) { const x = r * 0.98 * ((i + 0.5) / c * 2 - 1); b.box(t * 1.6, sqrt(1 - (x / r) ** 2) * r * 2 + s * 0.05, t * 1.6, { at: [x, 0, z + t], mat: 'guard', bev: 0 }); } for (const e of [-0.42, 0.42]) b.box(r * 1.86, t * 1.8, t * 1.8, { at: [0, e * r, z + t * 2.2], mat: 'guard', bev: 0 }); }
+      spinning(b, 'Blades', [0, 0, d * 0.14], p.turn, () => { const q = s * 0.075, u = d * 0.17; b.lathe([[q, -u], [q, u * 0.4], [q * 0.76, u], [q * 0.3, u * 1.2], [0, u * 1.24]], b.seg(16, 9), { rot: [90, 0, 0], mat: 'hub', caps: 'bottom', smooth: 50 }); fanBlades(b, { n: p.blades, r0: q * 0.85, r1: r * 0.95, w: v => s * lerp(0.15, 0.3, v) * min(1, 6 / p.blades + 0.1), pitch: p.pitch, lim: d * 0.2, t: s * 0.008, sweep: 0.2, round: 0.35 }); });
+    });
+    if (p.feet) for (const e of [1, -1]) { b.box(s * 0.09, s * 0.1, d * 0.6, { at: [e * s * 0.34, s * 0.055, 0], mat: 'stand', bev: s * 0.01 }); b.box(s * 0.15, s * 0.026, d * 1.5, { at: [e * s * 0.34, s * 0.013, 0], mat: 'stand', bev: s * 0.006 }); for (const g of [1, -1]) b.stud(s * 0.014, [e * s * 0.34, s * 0.026, g * d * 0.55], 'y', { mat: 'bolt' }); }
   }
-});
+};
+{
+  const on = (c, f) => Object.assign(c, { when: f }), is = (...l) => p => l.includes(p.type), drum = p => p.type === 'heavy' && p.stand === 'drum';
+  prop({
+    id: 'fan', rev: 1, name: 'Fan', cat: 'Industrial', style: { wonk: 0, wear: 0, grad: 0.3, edge: 0.4 },
+    params: [S('type', 'Type', { ceiling: 'Ceiling', heavy: 'Heavy Duty', table: 'Table', vent: 'Ventilation' }, 'heavy'), on(S('stand', 'Build', { drum: 'Drum in a frame', pedestal: 'Pedestal', wall: 'Wall bracket' }, 'drum'), is('heavy')), R('size', 'Size', 0.2, 4, 0.05, 0.9, 'm'),
+      on(R('depth', 'Depth', 0.1, 0.6, 0.02, 0.4), p => drum(p) || p.type === 'vent'), on(R('drop', 'Rod length', 0, 2, 0.05, 0.25, 'm'), is('ceiling')), on(R('h', 'Stand height', 0, 2, 0.05, 0.5, 'm'), p => p.type === 'table' || p.type === 'heavy' && p.stand === 'pedestal'),
+      R('blades', 'Blades', 2, 9, 1, 4), on(S('board', 'Blade type', { wood: 'Wood', metal: 'Metal' }, 'wood'), is('ceiling')), R('pitch', 'Blade angle', 5, 50, 1, 28, '°'), R('turn', 'Blade position', 0, 360, 5, 15, '°'),
+      on(R('tilt', 'Tilt up', -15, 60, 1, 0, '°'), is('heavy', 'table')), on(R('pan', 'Turn sideways', -60, 60, 1, 0, '°'), p => p.type === 'table' || p.type === 'heavy' && !drum(p)),
+      on(S('guard', 'Guard', { ring: 'Rings', bars: 'Bars', slats: 'Louvers', none: 'None' }, 'ring'), is('vent')), on(R('wires', 'Guard wires', 12, 60, 2, 36), p => p.type === 'heavy' || p.type === 'table' || p.type === 'vent' && p.guard === 'ring'),
+      on(T('wheels', 'Wheels', true), drum), on(T('feet', 'Feet', true), is('vent')), on(T('light', 'Lamp', true), is('ceiling')), on(T('chain', 'Pull chains', true), is('ceiling'))],
+    looks: { type: {
+      ceiling: { colors: { body: '#3b4147', blade: '#aeb6ba', hub: '#33383d', trim: '#b8924f', stand: '#33383d' }, params: { size: 1.3, blades: 5, pitch: 13 } },
+      table: { colors: { body: '#6fa39b', blade: '#d9e2db', hub: '#c9d1d1', guard: '#ccd4d6', trim: '#e9e2cd', inner: '#2f3a3c' }, params: { size: 0.35, h: 0, blades: 4, pitch: 26, tilt: 8 } },
+      vent: { colors: { body: '#6d7f8a', blade: '#e39a32', hub: '#454f57', guard: '#c0c8cd', stand: '#454f57', inner: '#333c43' }, params: { depth: 0.24, blades: 5, pitch: 32 } }
+    } },
+    colors: { body: ['Housing', '#dba032', 0.45, 0.15], blade: ['Blades', '#c3cace', 0.4, 0.45], hub: ['Motor and hub', '#4d575e', 0.45, 0.5], guard: ['Guard', '#3a4147', 0.4, 0.6], stand: ['Stand and frame', '#343b41', 0.5, 0.4], trim: ['Knobs and trim', '#c8402f', 0.45, 0.2], inner: ['Rubber and dark parts', '#24292d', 0.8], bolt: ['Screws and shafts', '#c5ccd0', 0.3, 0.85], wood: ['Wood blades', '#8f5b34', 0.6], grain: ['Wood grain', '#4b2b16', 0.95], light: ['Lamp', '#ffe3a3', 0.3, 0, 1.6] },
+    make(b, p) { FAN[p.type](b, p); PS.drop(b); }
+  });
+}
 
 prop({
   id: 'controls', name: 'Control panel', cat: 'Industrial', style: { wonk: 0, grad: 0.35, edge: 0.4 },
