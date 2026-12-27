@@ -1,6 +1,6 @@
 /* Industrial: pipeline, ventilation pipes, steel beams, conveyor, generator, vent fan, control panel, storage tank,
  * warehouse shelf, IBC tank, fuse box, trash bags, wheelbarrow, hand truck,
- * cement bags, gas tank, antenna, solar panel */
+ * cement bags, gas tank, antenna, solar panel, air conditioner, lamp */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp, ball, quad, circle, loft } = PS;
@@ -885,23 +885,25 @@ const STAND = {
 
 /* ---------- solar panel ---------- */
 /* One solar module of w x h, centered, facing +z. n: cells across. Cells and the lines between them are tiles of one flat
- * surface with nothing right behind it, so they do not flicker from far away or when the prop is bent. */
+ * surface, so they do not flicker from far away or when the prop is bent.
+ * Neighbours share every corner, so no pinholes open between them. */
 const MODULE = 0.04;
 const solarModule = (b, q, w, h, n) => {
   const t = MODULE, f = min(0.03, w * 0.05), W = w - f * 2, H = h - f * 2, nx = b.detail ? n : max(2, round(n / 2)), s = W / nx, ny = max(1, round(H / s)), sy = H / ny, g = min(s, sy) * 0.05, V = [], F = [];
   for (const e of [1, -1]) { b.box(w, f, t, { at: [0, e * (h - f) / 2, 0], mat: 'frame', bev: 0.003 }); b.box(f, H, t, { at: [e * (w - f) / 2, 0, 0], mat: 'frame', bev: 0 }); }
   const tile = (m, P) => { F.push({ v: P.map((_, i) => V.length + i), s: m }); for (const v of P) V.push([v[0], v[1], t * 0.28]); }, rect = (m, x0, y0, x1, y1) => tile(m, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]);
-  for (let i = 0; i <= nx; i++) { const x = i * s - W / 2; rect('grid', max(-W / 2, x - g), -H / 2, min(W / 2, x + g), H / 2); }
-  for (let i = 0; i < nx; i++) {
-    const x = (i + 0.5) * s - W / 2, a = s / 2 - g, c = sy / 2 - g, k = min(a, c) * 0.24, u = a * 0.4, v = a * 0.035;
-    for (let j = 0; j <= ny; j++) { const y = j * sy - H / 2; rect('grid', x - a, max(-H / 2, y - g), x + a, min(H / 2, y + g)); }
-    for (let j = 0; j < ny; j++) {
-      const y = (j + 0.5) * sy - H / 2, m = q.chance(0.33) ? 'cell2' : 'cell'; if (b.detail < 2) { rect(m, x - a, y - c, x + a, y + c); continue; }
-      rect(m, x - u + v, y - c, x + u - v, y + c); // cut corners and two thin contact lines
-      for (const e of [1, -1]) {
-        const side = P => (e > 0 ? P : P.reverse()).map(([d, l]) => [x + e * d, y + l]); rect('grid', x + e * u - v, y - c, x + e * u + v, y + c); tile(m, side([[u + v, -c], [a - k, -c], [a, k - c], [a, c - k], [a - k, c], [u + v, c]]));
-        tile('grid', side([[a - k, -c], [a, -c], [a, k - c]])); tile('grid', side([[a, c - k], [a, c], [a - k, c]]));
-      }
+  // edges of line i on both sides, then the corner points of a cell along x and y
+  const line = (i, st, L) => [max(-L / 2, i * st - L / 2 - g), min(L / 2, i * st - L / 2 + g)], a = s / 2 - g, c = sy / 2 - g, k = min(a, c) * 0.24, u = a * 0.4, v = a * 0.035, fine = b.detail > 1;
+  const spans = (i, st, L, mid) => { const m = (i + 0.5) * st - L / 2; return [line(i, st, L)[1], ...(fine ? mid.map(q => m + q) : []), line(i + 1, st, L)[0]]; }, xs = Array.from({ length: nx }, (_, i) => spans(i, s, W, [k - a, -u - v, v - u, u - v, u + v, a - k])), ys = Array.from({ length: ny }, (_, j) => spans(j, sy, H, [k - c, c - k]));
+  const each = (P, fn) => { for (let i = 1; i < P.length; i++) fn(P[i - 1], P[i]); };
+  for (let i = 0; i <= nx; i++) { const [x0, x1] = line(i, s, W); for (let j = 0; j <= ny; j++) rect('grid', x0, line(j, sy, H)[0], x1, line(j, sy, H)[1]); for (const Y of ys) each(Y, (y0, y1) => rect('grid', x0, y0, x1, y1)); }
+  for (const X of xs) {
+    for (let j = 0; j <= ny; j++) { const [y0, y1] = line(j, sy, H); each(X, (x0, x1) => rect('grid', x0, y0, x1, y1)); }
+    for (const Y of ys) {
+      const m = q.chance(0.33) ? 'cell2' : 'cell'; if (!fine) { rect(m, X[0], Y[0], X[1], Y[1]); continue; }
+      const [x0, x1, x2, x3, x4, x5, x6, x7] = X, [y0, y1, y2, y3] = Y; // cut corners and two thin contact lines
+      rect(m, x3, y0, x4, y3); rect('grid', x2, y0, x3, y3); rect('grid', x4, y0, x5, y3); tile(m, [[x5, y0], [x6, y0], [x7, y1], [x7, y2], [x6, y3], [x5, y3]]); tile(m, [[x2, y3], [x1, y3], [x0, y2], [x0, y1], [x1, y0], [x2, y0]]);
+      tile('grid', [[x6, y0], [x7, y0], [x7, y1]]); tile('grid', [[x7, y2], [x7, y3], [x6, y3]]); tile('grid', [[x1, y3], [x0, y3], [x0, y2]]); tile('grid', [[x0, y1], [x0, y0], [x1, y0]]);
     }
   }
   b.push(V, F, { over: true, mat: 'cell' }); quad(b, W, H, { at: [0, 0, -t * 0.3], rot: [0, 180, 0], mat: 'back' });
@@ -950,4 +952,262 @@ prop({
     PS.drop(b);
   }
 });
+
+/* ---------- air conditioner ---------- */
+/* Hollow front of a cabinet, w x h x d, its face at z = 0. cells: [x0, y0, x1, y1, r] rectangles that tile the face; r > 0 cuts a round
+ * fan opening into the middle of one. The box behind it closes the openings. */
+const fanFace = (b, w, h, d, cells) => {
+  const V = [], F = [], v = max(0.0005, b.bev(min(w, h) * 0.018)), X = w / 2, Y = h / 2, put = (P, z) => P.map(q => (V.push([q[0], q[1], z]), V.length - 1)), link = (A, B, s) => A.forEach((_, i) => { const j = (i + 1) % A.length; F.push({ v: [A[i], A[j], B[j], B[i]], s }); });
+  const box = (x, y) => [[-x, -y], [x, -y], [x, y], [-x, y]], side = put(box(X, Y), -v), on = []; link(put(box(X, Y), -d), side); F.push({ v: put(box(X, Y), -d).reverse() });
+  // the points of `on` between two corners, so that neighbours share every vertex and no pinholes open between them
+  const between = (A, B) => { const L = hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uy = (B[1] - A[1]) / L, T = on.filter(q => abs((q[0] - A[0]) * uy - (q[1] - A[1]) * ux) < 1e-6).map(q => (q[0] - A[0]) * ux + (q[1] - A[1]) * uy).filter(t => t > 1e-5 && t < L - 1e-5).sort((i, j) => i - j); return [A, ...T.filter((t, i) => !i || t - T[i - 1] > 1e-5).map(t => [A[0] + ux * t, A[1] + uy * t])]; };
+  const flat = []; for (const c of cells) {
+    const x0 = max(c[0], v - X), y0 = max(c[1], v - Y), x1 = min(c[2], X - v), y1 = min(c[3], Y - v), r = c[4], cx = (c[0] + c[2]) / 2, cy = (c[1] + c[3]) / 2, C = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]; on.push(...C); if (!r) { flat.push(C); continue; }
+    const n = b.seg(26, 14), corners = C.map(q => (Math.atan2(q[1] - cy, q[0] - cx) + PI * 2) % (PI * 2)), A = Array.from({ length: n }, (_, i) => PI * 2 * i / n).filter(a => !corners.some(q => abs(q - a) < 0.03)).concat(corners).sort((i, j) => i - j);
+    const edge = A.map(a => { const e = cos(a), s = sin(a), k = min(abs(e) < 1e-6 ? 1e9 : ((e > 0 ? x1 : x0) - cx) / e, abs(s) < 1e-6 ? 1e9 : ((s > 0 ? y1 : y0) - cy) / s); return [cx + e * k, cy + s * k]; }), rim = put(A.map(a => [cx + cos(a) * r, cy + sin(a) * r]), 0); on.push(...edge);
+    link(put(edge, 0), rim); link(rim, put(A.map(a => [cx + cos(a) * r, cy + sin(a) * r]), -d), 'inside'); b.decal(circle(r * 1.01, n), { at: [cx, cy, 0.004 - d], mat: 'inside' });
+  }
+  for (const C of flat) { const P = put(C.flatMap((q, i) => between(q, C[(i + 1) % 4])), 0), [m] = put([[(C[0][0] + C[1][0]) / 2, (C[0][1] + C[2][1]) / 2]], 0); P.forEach((q, i) => F.push({ v: [m, q, P[(i + 1) % P.length]] })); }
+  const top = box(X - v, Y - v); top.forEach((q, i) => { const j = (i + 1) % 4, P = put([...between(q, top[j]), top[j]], 0); F.push({ v: [side[i], side[j], P[P.length - 1]], e: 1 }); for (let k = 0; k < P.length - 1; k++) F.push({ v: [side[i], P[k + 1], P[k]], e: 1 }); });
+  b.push(V, F, { mat: 'body', smooth: 40 });
+};
+/* Fan blades on a hub, facing +z. */
+const rotor = (b, r, n, d) => {
+  b.lathe([[r * 0.2, -d * 0.3], [r * 0.2, d * 0.16], [r * 0.13, d * 0.3], [0, d * 0.32]], b.seg(12, 8), { rot: [90, 0, 0], mat: 'blade', caps: 'bottom', smooth: 50 });
+  for (let i = 0; i < n; i++) b.group([0, 0, 0], [0, 0, i * 360 / n], () => PS.sheet(b, 2, 1 + b.detail, (u, v, f) => { const x = (u - 0.5) * r * lerp(0.42, 0.95, v) * min(1, 4 / n + 0.15); return [x + v * v * r * 0.14, r * lerp(0.15, 0.93, v), (u - 0.5) * d * 0.44 + f * r * 0.012]; }, { mat: 'blade', smooth: 60 }));
+};
+/* Wire guard over a round opening of radius r. */
+const fanGuard = (b, r, k) => {
+  const t = r * 0.018, z = k * 0.012, m = [3, 5, 7][b.detail]; for (let i = 0; i < m; i++) { const q = r * lerp(1.03, 0.3, i / (m - 1)); b.ring(q, t, b.seg(q > r * 0.6 ? 26 : 18, 12), 4, { at: [0, 0, z], rot: [90, 0, 0], mat: 'grille' }); }
+  for (let i = 0; i < 4; i++) b.box(r * 2.08, t * 2, t * 2, { at: [0, 0, z - t * 0.6], rot: [0, 0, i * 45 + 22.5], mat: 'grille', bev: 0 }); b.cyl(r * 0.2, t * 4, b.seg(14, 8), { at: [0, 0, z], rot: [90, 0, 0], mat: 'grille', bev: t }); b.decal(circle(r * 0.11, b.seg(12, 8)), { at: [0, 0, z + t * 2 + 0.002], mat: 'accent' });
+};
+/* Slats across a dark w x h opening that faces +z. up: they stand upright. */
+const slatted = (b, w, h, n, o) => { const L = o.up ? w : h, s = L / n, t = min(s * 0.62, o.t); quad(b, w, h, { at: [0, 0, 0.003], mat: 'inside' }); for (let i = 0; i < n; i++) { const c = L * ((i + 0.5) / n - 0.5); b.box(o.up ? t : w, o.up ? h : t, o.t * 0.3, { at: [o.up ? c : 0, o.up ? 0 : c, o.t * 0.34 + 0.003], rot: o.up ? [0, 28, 0] : [28, 0, 0], mat: o.mat || 'grille', bev: 0 }); } };
+/* Bare copper pipe and a wrapped one side by side through a list of points; s is the sideways step between them. */
+const coolant = (b, P, r, s) => { const c = b.seg(8, 5); for (const [m, f, e] of [['copper', 0.55, -1], ['wrap', 1, 1]]) b.sweep(P.map(v => PS.add(v, PS.mul(s, e))), r * f, c, { mat: m, smooth: 80 }); };
+/* Rounded turn: replaces the inner points of a path by short curves of radius r. */
+const rounded = (b, P, r) => { const c = 1 + b.detail * 2, O = [P[0]]; for (let i = 1; i < P.length - 1; i++) { const A = PS.sub(P[i - 1], P[i]), B = PS.sub(P[i + 1], P[i]), q = min(r, PS.len(A) * 0.45, PS.len(B) * 0.45), p0 = PS.add(P[i], PS.mul(PS.norm(A), q)), p1 = PS.add(P[i], PS.mul(PS.norm(B), q)); for (let j = 0; j <= c; j++) { const u = j / c, v = 1 - u; O.push([0, 1, 2].map(e => p0[e] * v * v + P[i][e] * 2 * u * v + p1[e] * u * u)); } } O.push(P[P.length - 1]); return O; };
+
+const AIRCON = {
+  split(b, p, k) {
+    const w = 0.86 * k * p.wide, n = p.fans, h = (n > 1 ? 1.2 : 0.62) * k, d = 0.33 * k, e = d * 0.42, wall = p.stand === 'wall', y0 = (wall ? 0.34 : p.stand === 'slab' ? 0.17 : 0.07) * k, xs = w / 2 - 0.2 * k, r = min((xs + w / 2) / 2, h / n / 2) * 0.86, z = d / 2;
+    b.group([0, y0 + h / 2, 0], null, () => {
+      b.box(w, h, d - e, { at: [0, 0, -e / 2], mat: 'body', bev: 0.01 * k }); b.box(w * 1.02, 0.025 * k, d * 1.04, { at: [0, h / 2 + 0.004 * k, 0], mat: 'body', bev: 0.008 * k });
+      b.group([0, 0, z], null, () => {
+        const cells = Array.from({ length: n }, (_, i) => [-w / 2, h * (i / n - 0.5), xs, h * ((i + 1) / n - 0.5), r]); fanFace(b, w, h, e, cells.concat([[xs, -h / 2, w / 2, h / 2, 0]]));
+        for (const c of cells) b.group([(c[0] + c[2]) / 2, (c[1] + c[3]) / 2, 0], null, () => { fanGuard(b, r, k); b.moving(n > 1 ? 'Fan' + (cells.indexOf(c) + 1) : 'Fan', PS.apply(b.m, [0, 0, -e * 0.5]), [0, 0, p.turn], () => rotor(b, r * 0.93, p.blades, e)); });
+        // service side: seam, name plate, rating label
+        quad(b, 0.006 * k, h * 0.94, { at: [xs, -h * 0.01, 0.003], mat: 'inside' }); b.box(0.1 * k, 0.03 * k, 0.008 * k, { at: [xs + 0.1 * k, h / 2 - 0.07 * k, 0.003 * k], mat: 'accent', bev: 0 }); quad(b, 0.09 * k, 0.12 * k, { at: [xs + 0.1 * k, -h * 0.1, 0.003], mat: 'wrap' }); for (let i = 0; i < 3; i++) quad(b, 0.06 * k, 0.008 * k, { at: [xs + 0.1 * k, -h * 0.1 + (0.03 - i * 0.025) * k, 0.006], mat: 'dark' });
+      });
+      // cooling fins on the back and the left side
+      b.group([-0.07 * k, -0.005 * k, -z], [0, 180, 0], () => slatted(b, w - 0.24 * k, h * 0.86, round((w - 0.24 * k) / k * [14, 26, 46][b.detail]), { up: true, t: 0.02 * k, mat: 'fins' })); b.group([-w / 2, 0, -e / 2], [0, -90, 0], () => slatted(b, (d - e) * 0.78, h * 0.86, [3, 6, 10][b.detail], { up: true, t: 0.02 * k, mat: 'fins' }));
+      // valve cover, handle and valves on the right
+      b.group([w / 2, 0, -e / 2], [0, 90, 0], () => { b.box((d - e) * 0.72, 0.17 * k, 0.03 * k, { at: [0, h / 2 - 0.16 * k, 0.012 * k], mat: 'trim', bev: 0.008 * k }); quad(b, (d - e) * 0.4, 0.03 * k, { at: [0, h / 2 - 0.13 * k, 0.03 * k], mat: 'inside' }); for (const s of [1, -1]) { const x = s * 0.035 * k, y = -h / 2 + 0.12 * k; b.box(0.05 * k, 0.05 * k, 0.02 * k, { at: [x, y, 0.008 * k], mat: 'steel', bev: 0.004 * k }); b.cyl(0.015 * k, 0.05 * k, b.seg(9, 6), { at: [x, y, 0.035 * k], rot: [90, 0, 0], mat: 'copper', bev: 0 }); b.cyl(0.019 * k, 0.018 * k, 6, { at: [x, y, 0.05 * k], rot: [90, 0, 0], mat: 'bolt', bev: 0.003 * k, smooth: 25 }); } });
+    });
+    const x = w / 2 + 0.06 * k, yv = y0 + 0.12 * k, zv = -e / 2; if (p.pipes) coolant(b, rounded(b, wall ? [[w / 2 + 0.03 * k, yv, zv], [x + 0.02 * k, yv, zv], [x + 0.02 * k, y0 + h * 0.8, zv - 0.02 * k], [x + 0.02 * k, y0 + h * 0.8, -z - 0.14 * k]] : [[w / 2 + 0.03 * k, yv, zv], [x + 0.03 * k, yv, zv], [x + 0.03 * k, 0.03 * k, zv], [x + 0.03 * k, 0.03 * k, -z - 0.2 * k]], 0.06 * k), 0.017 * k, [0, 0, -0.035 * k]);
+    for (const s of [1, -1]) {
+      const fx = s * w * 0.32; if (wall) { b.box(0.045 * k, 0.045 * k, d + 0.16 * k, { at: [fx, y0 - 0.022 * k, -0.05 * k], mat: 'steel', bev: 0.005 * k }); b.box(0.045 * k, 0.34 * k, 0.03 * k, { at: [fx, y0 - 0.17 * k, -z - 0.12 * k], mat: 'steel', bev: 0.005 * k }); rod(b, [fx, y0 - 0.3 * k, -z - 0.11 * k], [fx, y0 - 0.03 * k, z * 0.7], 0.016 * k, 'steel'); for (const y of [0.09, 0.29]) b.stud(0.013 * k, [fx, y0 - y * k, -z - 0.105 * k], 'z', { mat: 'bolt' }); continue; }
+      const g = p.stand === 'slab' ? 0.1 * k : 0; b.box(0.09 * k, 0.03 * k, d * 1.16, { at: [fx, g + 0.055 * k, 0], mat: 'steel', bev: 0.005 * k }); for (const t of [1, -1]) { b.cyl(0.035 * k, 0.045 * k, b.seg(10, 6), { at: [fx, g + 0.0225 * k, t * d * 0.5], r2: 0.028 * k, mat: 'dark', bev: 0.004 * k }); b.stud(0.013 * k, [fx, g + 0.07 * k, t * d * 0.55], 'y', { mat: 'bolt' }); }
+    }
+    if (p.stand === 'slab') b.box(w * 1.24, 0.1 * k, d * 1.6, { at: [0.02 * k, 0.05 * k, 0], mat: 'concrete', bev: 0.012 * k });
+  },
+  central(b, p, k) {
+    const w = 0.78 * k * p.wide, h = 0.82 * k, y0 = 0.1 * k, e = 0.15 * k, r = w * 0.4, x = w / 2, y1 = y0 + 0.05 * k, y2 = y0 + h - e; b.box(w * 1.26, y0, w * 1.26, { at: [0, y0 / 2, 0], mat: 'concrete', bev: 0.014 * k }); b.box(w, 0.05 * k, w, { at: [0, y0 + 0.025 * k, 0], mat: 'body', bev: 0.006 * k }); b.box(w * 0.9, y2 - y1, w * 0.9, { at: [0, (y1 + y2) / 2, 0], mat: 'inside', bev: 0 });
+    const n = [5, 9, 15][b.detail], s = (y2 - y1) / n; for (let i = 0; i < n; i++) { const y = y1 + s * i, q = Math.SQRT2 * w / 2; b.lathe([[q * 0.9, y + s * 0.5], [q * 0.985, y + s * 0.08], [q * 0.985, y + s * 0.3, 1], [q * 0.9, y + s * 0.72]], 4, { phase: 45, closed: true, mat: 'body', smooth: 20 }); } // louvers on all four sides
+    for (const i of [1, -1]) for (const j of [1, -1]) b.box(0.075 * k, y2 - y1 + 0.002, 0.075 * k, { at: [i * (x - 0.036 * k), (y1 + y2) / 2, j * (x - 0.036 * k)], mat: 'body', bev: 0.012 * k });
+    b.group([0, y0 + h, 0], [-90, 0, 0], () => { fanFace(b, w, w, e, [[-x, -x, x, x, r]]); fanGuard(b, r, k); }); b.moving('Fan', [0, y0 + h - e * 0.5, 0], [0, p.turn, 0], () => b.group([0, 0, 0], [-90, 0, 0], () => rotor(b, r * 0.93, p.blades, e))); quad(b, w * 0.88, w * 0.88, { at: [0, y2 + 0.001, 0], rot: [-90, 0, 0], mat: 'inside' });
+    b.group([0, y0 + h - e / 2, x], null, () => b.box(0.2 * k, 0.05 * k, 0.01 * k, { at: [0, 0, 0.003 * k], mat: 'accent', bev: 0 }));
+    b.group([x, 0, 0], [0, 90, 0], () => { b.box(0.24 * k, h * 0.5, 0.05 * k, { at: [-w * 0.2, y0 + 0.05 * k + h * 0.27, 0.012 * k], mat: 'trim', bev: 0.01 * k }); quad(b, 0.13 * k, 0.09 * k, { at: [-w * 0.2, y0 + h * 0.42, 0.04 * k], mat: 'wrap' }); for (const e of [1, -1]) b.stud(0.009 * k, [-w * 0.2 + e * 0.09 * k, y0 + h * 0.52, 0.037 * k], 'z', { mat: 'bolt' }); });
+    if (p.pipes) coolant(b, rounded(b, [[x - 0.05 * k, y0 + 0.16 * k, -w * 0.12], [x + 0.13 * k, y0 + 0.16 * k, -w * 0.12], [x + 0.13 * k, y0 + 0.02 * k, -w * 0.12], [x + 0.13 * k, y0 + 0.02 * k, -w * 0.75]], 0.06 * k), 0.018 * k, [0, 0.026 * k, 0]);
+  },
+  roof(b, p, k) {
+    const w = 2.3 * k * p.wide, h = 0.95 * k, d = 1.3 * k, e = 0.2 * k, y0 = 0.16 * k, X = w / 2, Z = d / 2, n = p.rfans, xs = -X + w * 0.32, two = n === 4, nc = two ? 2 : n, nr = two ? 2 : 1, cw = (X - xs) / nc, r = min(cw, d / nr) * 0.42;
+    b.box(w * 0.94, y0, d * 0.92, { at: [0, y0 / 2, 0], mat: 'steel', bev: 0.01 * k }); b.box(w, h - e, d, { at: [0, y0 + (h - e) / 2, 0], mat: 'body', bev: 0.014 * k }); b.box(w * 1.012, 0.035 * k, d * 1.02, { at: [0, y0 + 0.02 * k, 0], mat: 'trim', bev: 0.006 * k });
+    const cells = [[-X, -Z, xs, Z, 0]]; for (let i = 0; i < nc; i++) for (let j = 0; j < nr; j++) cells.push([xs + cw * i, -Z + d * j / nr, xs + cw * (i + 1), -Z + d * (j + 1) / nr, r]);
+    b.group([0, y0 + h, 0], [-90, 0, 0], () => { fanFace(b, w, d, e, cells); cells.slice(1).forEach((c, i) => b.group([(c[0] + c[2]) / 2, (c[1] + c[3]) / 2, 0], null, () => { b.tube(r * 1.12, r * 1.02, 0.05 * k, b.seg(26, 14), { at: [0, 0, 0.018 * k], rot: [90, 0, 0], mat: 'trim', bev: 0.005 * k }); b.group([0, 0, 0.034 * k], null, () => fanGuard(b, r, k)); b.moving(n > 1 ? 'Fan' + (i + 1) : 'Fan', PS.apply(b.m, [0, 0, -e * 0.45]), [0, p.turn + i * 25, 0], () => b.group([0, 0, 0], [-90, 0, 0], () => rotor(b, r * 0.93, p.blades, e))); })); });
+    // front and back: two doors and the cooling coil
+    for (const s of [1, -1]) b.group([0, y0 + h * 0.47, s * Z], [0, s > 0 ? 0 : 180, 0], () => {
+      const H = h * 0.72, a = xs * s, c = X * s, cx = (a + c) / 2, W = abs(c - a) * 0.88; b.group([cx, 0, 0], null, () => { slatted(b, W, H * 0.92, round(W / k * [8, 16, 28][b.detail]), { up: true, t: 0.028 * k, mat: 'fins' }); for (const v of [1, -1]) { b.box(W + 0.06 * k, 0.035 * k, 0.03 * k, { at: [0, v * H * 0.475, 0.012 * k], mat: 'trim', bev: 0.005 * k }); b.box(0.035 * k, H * 0.92, 0.03 * k, { at: [v * (W / 2 + 0.012 * k), 0, 0.012 * k], mat: 'trim', bev: 0 }); } if (W > 0.9 * k) b.box(0.03 * k, H * 0.92, 0.03 * k, { at: [0, 0, 0.012 * k], mat: 'trim', bev: 0 }); });
+      const dw = (xs + X) * 0.43; for (const i of [0, 1]) { const x = s * (-X + (xs + X) * (i ? 0.73 : 0.27)); b.group([x, 0, 0], null, () => { b.box(dw, H, 0.024 * k, { at: [0, 0, 0.008 * k], mat: 'body', tint: 1, bev: 0.007 * k }); b.box(0.022 * k, 0.12 * k, 0.03 * k, { at: [(i ? -1 : 1) * s * dw * 0.38, 0, 0.03 * k], mat: 'dark', bev: 0.005 * k }); for (const v of [1, -1]) for (const u of [1, -1]) b.stud(0.011 * k, [u * dw * 0.43, v * H * 0.45, 0.02 * k], 'z', { mat: 'bolt' }); if (i && s > 0) { b.extrude([[-0.05 * k, 0], [0.05 * k, 0], [0, 0.085 * k]], 0.006 * k, { at: [0, H * 0.24, 0.022 * k], mat: 'sign', bev: 0 }); quad(b, 0.1 * k, 0.012 * k, { at: [0, H * 0.18, 0.024 * k], mat: 'dark' }); } }); }
+    });
+    // rain hood over the fresh air inlet, on the left
+    b.group([-X, y0 + h * 0.5, 0], [0, -90, 0], () => { const D = d * 0.72, H = h * 0.52, o = 0.34 * k; b.extrude([[0, H * 0.5], [0, -H * 0.5], [o, -H * 0.5], [o, -H * 0.36]], D, { rot: [0, -90, 0], mat: 'body', bev: 0.01 * k, smooth: 20 }); b.group([0, -H * 0.5, o * 0.5], [90, 0, 0], () => slatted(b, D * 0.92, o * 0.86, [3, 5, 8][b.detail], { t: 0.02 * k })); });
+    // supply duct that turns down into the roof, on the right
+    if (p.pipes) b.group([X, y0, 0], null, () => { const D = d * 0.5, H = h * 0.42, o = 0.42 * k, c = [2, 4, 7][b.detail], P = [[0, H * 0.5], [0, H * 1.35]]; for (let i = 0; i <= c; i++) { const a = PI / 2 * i / c; P.push([o - H * 0.85 + sin(a) * H * 0.85 + 0.02 * k, H * 0.5 + cos(a) * H * 0.85]); } P.push([o + 0.02 * k, -y0], [o - H * 0.6, -y0], [o - H * 0.6, H * 0.5]); b.extrude(P.reverse(), D, { mat: 'fins', bev: 0.006 * k, smooth: 40 }); b.box(0.035 * k, H * 0.95, D * 1.1, { at: [0.012 * k, H * 0.92, 0], mat: 'trim', bev: 0.006 * k }); b.box(H * 0.72 + 0.08 * k, 0.03 * k, D * 1.12, { at: [o - H * 0.3 + 0.01 * k, 0.015 * k - y0, 0], mat: 'trim', bev: 0.006 * k }); });
+  },
+  wall(b, p, k) {
+    const w = 0.92 * k * p.wide, h = 0.3 * k, d = 0.22 * k, A = [d * 0.1, 0], N = [-d * 0.02, h * 0.26], B = [d * 0.28, h * 0.42], C = [d * 0.5, h * 0.3], rest = [[d * 0.5, h * 0.84], [d * 0.45, h * 0.94], [d * 0.32, h], [-d / 2, h], [-d / 2, 0]], along = (a, c, fn) => { const L = hypot(c[0] - a[0], c[1] - a[1]), g = Math.atan2(c[1] - a[1], c[0] - a[0]) * 180 / PI; b.group([0, (a[1] + c[1]) / 2, (a[0] + c[0]) / 2], [90 - g, 0, 0], () => fn(L)); };
+    const L = hypot(C[0] - A[0], C[1] - A[1]), g = Math.atan2(C[1] - A[1], C[0] - A[0]) * 180 / PI, y0 = p.pipes ? 0.3 * k : 0.012 * k + max(0, sin((p.flap - g) * PI / 180)) * L; // room for the open flap
+    b.group([0, y0, 0], null, () => {
+      const cap = 0.022 * k; b.extrude([A, N, B, C, ...rest], w - cap * 2, { rot: [0, -90, 0], mat: 'body', bev: 0, smooth: 45 }); for (const s of [1, -1]) b.extrude([A, C, ...rest], cap, { at: [s * (w - cap) / 2, 0, 0], rot: [0, -90, 0], mat: 'body', bev: 0.005 * k, smooth: 45 });
+      along(A, N, L => quad(b, w - cap * 2, L, { at: [0, 0, 0.002], mat: 'inside' })); along(N, B, L => quad(b, w - cap * 2, L, { at: [0, 0, 0.002], mat: 'inside' })); along(B, C, L => quad(b, w - cap * 2, L, { at: [0, 0, 0.002], mat: 'inside' }));
+      const m = [5, 9, 16][b.detail]; for (let i = 0; i < m; i++) b.extrude([[A[0] * 0.7, h * 0.05], [N[0] + d * 0.02, h * 0.24], [B[0] * 0.95, h * 0.38], [d * 0.24, h * 0.16]].reverse(), 0.004 * k, { at: [(w - 0.1 * k) * ((i + 0.5) / m - 0.5), 0, 0], rot: [0, -90 + 14, 0], mat: 'grille', bev: 0 });
+      quad(b, w - cap * 2, 0.005 * k, { at: [0, h * 0.8, d / 2 + 0.002], mat: 'trim' }); b.group([0, h, -d * 0.09], [-90, 0, 0], () => slatted(b, w * 0.9, d * 0.66, [4, 7, 11][b.detail], { t: 0.012 * k })); b.box(0.09 * k, 0.018 * k, 0.005 * k, { at: [-w * 0.38, h * 0.66, d / 2 + 0.001 * k], mat: 'accent', bev: 0 });
+      if (p.display) { b.digits('21', 0.05 * k, { at: [w * 0.36, h * 0.6, d / 2 + 0.002], mat: 'light' }); b.decal(circle(0.007 * k, 8), { at: [w * 0.44, h * 0.6 + 0.02 * k, d / 2 + 0.002], mat: 'light' }); }
+      b.box(w * 0.7, h * 0.7, 0.012 * k, { at: [0, h * 0.5, -d / 2 - 0.005 * k], mat: 'steel', bev: 0 });
+    });
+    b.moving('Flap', [0, y0 + A[1] + 0.002 * k, A[0] + 0.004 * k], [p.flap, 0, 0], () => { b.group([0, 0, 0], [90 - g, 0, 0], () => { b.box(w - 0.056 * k, L * 0.92, 0.01 * k, { at: [0, L * 0.47, 0.001 * k], mat: 'body', tint: 1, bev: 0.004 * k }); b.cyl(0.006 * k, w - 0.046 * k, 6, { rot: [0, 0, 90], mat: 'trim', bev: 0 }); }); });
+    if (p.pipes) { const x = w * 0.4; b.sweep([[x, y0 + h * 0.3, -d * 0.3], [x, 0, -d * 0.3]], 0.026 * k, b.seg(10, 6), { mat: 'wrap' }); b.sweep([[x - 0.045 * k, y0 + h * 0.3, -d * 0.32], [x - 0.045 * k, 0, -d * 0.32]], 0.011 * k, b.seg(7, 5), { mat: 'trim' }); for (const y of [0.32, 0.72]) b.box(0.13 * k, 0.022 * k, 0.075 * k, { at: [x - 0.018 * k, y0 * y, -d * 0.36], mat: 'steel', bev: 0.004 * k }); }
+  },
+  window(b, p, k) {
+    const w = 0.6 * k * p.wide, h = 0.4 * k, d = 0.52 * k, f = 0.09 * k, z = d / 2, y = h / 2 + 0.02 * k; b.box(w * 0.96, h * 0.95, d - f, { at: [0, y, -f / 2], mat: 'trim', bev: 0.01 * k }); b.box(w, h, f, { at: [0, y, z - f / 2], mat: 'body', bev: 0.02 * k });
+    b.group([0, y, z], null, () => {
+      const cx = w * 0.2; b.group([-w * 0.14, -h * 0.12, 0], null, () => slatted(b, w * 0.62, h * 0.58, [5, 9, 14][b.detail], { t: 0.016 * k, mat: 'body' })); // room air in
+      b.group([-w * 0.14, h * 0.34, 0], null, () => { slatted(b, w * 0.62, h * 0.17, [5, 10, 16][b.detail], { up: true, t: 0.014 * k }); b.box(w * 0.62, 0.007 * k, 0.012 * k, { at: [0, 0, 0.014 * k], mat: 'body', bev: 0 }); }); // cold air out
+      b.box(w * 0.22, h * 0.8, 0.012 * k, { at: [w * 0.35, 0, 0.003 * k], mat: 'dark', bev: 0.004 * k }); for (const v of [-0.06, -0.27]) b.group([w * 0.35, h * v, 0.009 * k], null, () => { b.cyl(0.034 * k, 0.022 * k, b.seg(14, 8), { at: [0, 0, 0.011 * k], rot: [90, 0, 0], mat: 'body', bev: 0.004 * k }); b.box(0.007 * k, 0.034 * k, 0.006 * k, { at: [0, 0.012 * k, 0.023 * k], mat: 'accent', bev: 0 }); });
+      if (p.display) b.digits('18', 0.055 * k, { at: [w * 0.35, h * 0.2, 0.009 * k + 0.003], mat: 'light' }); else quad(b, w * 0.15, h * 0.12, { at: [w * 0.35, h * 0.2, 0.009 * k + 0.003], mat: 'accent' });
+    });
+    for (const s of [1, -1]) {
+      b.group([s * w * 0.48, y, -z * 0.35], [0, s * 90, 0], () => { const n = 5; for (let i = 0; i < n; i++) for (const e of [1, -1]) quad(b, 0.09 * k, 0.012 * k, { at: [e * 0.06 * k, (i - 2) * 0.032 * k + h * 0.1, 0.003], mat: 'inside' }); });
+      const F = 0.17 * k * p.wide, m = [4, 7, 10][b.detail], x0 = w * 0.47, zf = z - f - 0.03 * k; PS.sheet(b, m, 1, (u, v, e) => [s * (x0 + u * F), 0.03 * k + v * h * 0.94, zf + (round(u * m) % 2 ? 0.016 * k : 0) + e * s * 0.003 * k], { mat: 'wrap', smooth: 10 }); b.box(0.02 * k, h * 1.02, 0.05 * k, { at: [s * (x0 + F), y, zf + 0.008 * k], mat: 'trim', bev: 0.004 * k }); // folding side panels
+    }
+    for (const v of [0.012 * k, y + h / 2 + 0.006 * k]) b.box((w * 0.47 + 0.17 * k * p.wide) * 2 + 0.02 * k, 0.024 * k, 0.055 * k, { at: [0, v, z - f - 0.022 * k], mat: 'trim', bev: 0.004 * k });
+    b.group([0, y, -z], [0, 180, 0], () => slatted(b, w * 0.84, h * 0.78, [8, 16, 28][b.detail], { up: true, t: 0.018 * k, mat: 'fins' })); b.box(w * 0.7, 0.02 * k, d * 0.5, { at: [0, 0.012 * k, -z * 0.4], mat: 'steel', bev: 0.004 * k });
+  },
+  portable(b, p, k) {
+    const w = 0.4 * k * p.wide, h = 0.74 * k, d = 0.36 * k, y0 = 0.065 * k, n = 1 + b.detail, ring = (y, s) => PS.rrect(w * s, d * s, 0.07 * k * s, n).map(v => [v[0], y, -v[1]]), rows = [ring(y0, 0.93), ring(y0 + 0.02 * k, 0.99), ring(y0 + 0.05 * k, 1), ring(y0 + h * 0.93, 1), ring(y0 + h * 0.98, 0.97), ring(y0 + h, 0.88)]; loft(b, rows, { mat: 'body', smooth: 50 });
+    for (const x of [1, -1]) for (const z of [1, -1]) { b.cyl(0.03 * k, 0.028 * k, b.seg(12, 7), { at: [x * w * 0.36, 0.03 * k, z * d * 0.34], rot: [0, 0, 90], mat: 'dark', bev: 0.005 * k }); b.box(0.04 * k, 0.024 * k, 0.04 * k, { at: [x * w * 0.36, 0.06 * k, z * d * 0.34], mat: 'steel', bev: 0 }); }
+    const W = w * 0.62; b.group([0, y0 + h * 0.36, d / 2], null, () => { slatted(b, W, h * 0.46, [6, 11, 18][b.detail], { t: 0.018 * k }); }); b.box(0.07 * k, 0.016 * k, 0.005 * k, { at: [0, y0 + h * 0.65, d / 2 + 0.001 * k], mat: 'accent', bev: 0 });
+    b.group([0, y0 + h * 0.8, d / 2], null, () => { slatted(b, W, h * 0.15, [4, 8, 13][b.detail], { up: true, t: 0.012 * k }); }); b.moving('Flap', [0, y0 + h * 0.8 - h * 0.075, d / 2 + 0.018 * k], [p.flap, 0, 0], () => { b.box(W * 1.04, h * 0.155, 0.01 * k, { at: [0, h * 0.078, 0], mat: 'body', tint: 1, bev: 0.004 * k }); b.cyl(0.007 * k, W * 1.1, 6, { rot: [0, 0, 90], mat: 'trim', bev: 0 }); });
+    b.group([0, y0 + h, d * 0.06], [-90, 0, 0], () => { b.box(w * 0.56, d * 0.42, 0.012 * k, { at: [0, 0, 0.004 * k], mat: 'dark', bev: 0.004 * k }); if (p.display) b.digits('19', 0.05 * k, { at: [0, d * 0.07, 0.01 * k + 0.003], mat: 'light' }); for (let i = 0; i < 4; i++) b.cyl(0.011 * k, 0.008 * k, b.seg(9, 6), { at: [(i - 1.5) * 0.045 * k, -d * 0.12, 0.013 * k], rot: [90, 0, 0], mat: i ? 'trim' : 'accent', bev: 0.002 * k }); });
+    for (const s of [1, -1]) b.box(0.012 * k, 0.03 * k, d * 0.34, { at: [s * (w / 2 + 0.003 * k), y0 + h * 0.8, 0], mat: 'trim', bev: 0.004 * k });
+    // ribbed exhaust hose that rises behind the unit to a plate for the window gap
+    if (p.pipes) { const r = 0.062 * k, y = y0 + h * 0.6, P = rounded({ detail: 2 }, [[0, y, -d / 2 + 0.01 * k], [0, y, -d / 2 - 0.2 * k], [0, y0 + h * 1.32, -d / 2 - 0.2 * k], [0, y0 + h * 1.32, -d / 2 - 0.36 * k]], 0.14 * k), D = [0]; for (let i = 1; i < P.length; i++) D.push(D[i - 1] + PS.len(PS.sub(P[i], P[i - 1]))); const T = D[D.length - 1], m = [14, 34, 60][b.detail], Q = Array.from({ length: m + 1 }, (_, i) => { const t = T * i / m; let j = 1; while (j < D.length - 1 && D[j] < t) j++; const u = (t - D[j - 1]) / (D[j] - D[j - 1]); return [0, 1, 2].map(e => lerp(P[j - 1][e], P[j][e], u)); }); b.sweep(Q, u => r * (round(u * m) % 2 ? 1 : 0.86), b.seg(14, 8), { mat: 'wrap', up: [1, 0, 0], smooth: 50 });
+      b.cyl(r * 1.25, 0.04 * k, b.seg(16, 9), { at: [0, y, -d / 2 - 0.012 * k], rot: [90, 0, 0], mat: 'trim', bev: 0.005 * k }); b.box(w * 0.9, 0.2 * k, 0.024 * k, { at: [0, y0 + h * 1.32, -d / 2 - 0.365 * k], mat: 'trim', bev: 0.006 * k }); }
+    else { b.group([0, y0 + h * 0.6, -d / 2], [0, 180, 0], () => { b.cyl(0.075 * k, 0.03 * k, b.seg(16, 9), { at: [0, 0, 0.01 * k], rot: [90, 0, 0], mat: 'trim', bev: 0.005 * k }); b.decal(circle(0.055 * k, b.seg(16, 9)), { at: [0, 0, 0.025 * k + 0.003], mat: 'inside' }); }); }
+    b.group([0, y0 + h * 0.24, -d / 2], [0, 180, 0], () => slatted(b, w * 0.6, h * 0.26, [4, 7, 11][b.detail], { t: 0.016 * k }));
+  }
+};
+{
+  const on = (c, ...l) => Object.assign(c, { when: p => l.includes(p.type) });
+  prop({
+    id: 'aircon', name: 'Air conditioner', cat: 'Industrial', style: { wonk: 0, wear: 0, grad: 0.3, edge: 0.35 },
+    params: [S('type', 'Type', { split: 'Outdoor unit', central: 'Central unit', roof: 'Rooftop unit', wall: 'Indoor wall unit', window: 'Window unit', portable: 'Portable unit' }, 'split'), R('size', 'Size', 0.5, 2, 0.05, 1, '×'), R('wide', 'Width', 0.8, 1.6, 0.05, 1, '×'),
+      on(R('fans', 'Fans', 1, 2, 1, 1), 'split'), on(R('rfans', 'Fans', 1, 4, 1, 2), 'roof'), on(R('blades', 'Blades', 3, 7, 1, 4), 'split', 'central', 'roof'), on(R('turn', 'Blade position', 0, 120, 1, 15, '°'), 'split', 'central', 'roof'), on(S('stand', 'Standing on', { feet: 'Feet', slab: 'Concrete slab', wall: 'Wall brackets' }, 'feet'), 'split'),
+      on(R('flap', 'Flap opened', 0, 90, 5, 40, '°'), 'wall', 'portable'), on(T('display', 'Display', true), 'wall', 'window', 'portable'), Object.assign(T('pipes', 'Pipes and ducts', true), { when: p => p.type !== 'window' })],
+    colors: { body: ['Case', '#eceee6', 0.5, 0.05], trim: ['Trim', '#c4cccb', 0.5, 0.15], grille: ['Guards and slats', '#a9b4b9', 0.4, 0.5], fins: ['Cooling fins', '#93a2a9', 0.4, 0.7], inside: ['Inside', '#20272b', 0.9], blade: ['Fan', '#56636b', 0.5, 0.2], steel: ['Stand', '#7f8c94', 0.45, 0.6], copper: ['Copper pipe', '#c9773f', 0.35, 0.8], wrap: ['Hoses and labels', '#e6dfcb', 0.85], accent: ['Badge and buttons', '#3f87b8', 0.45, 0.1], light: ['Display', '#7ef0c6', 0.3, 0, 1.4], sign: ['Warning sign', '#f4b52d', 0.6], bolt: ['Bolts', '#c5ccd0', 0.3, 0.8], dark: ['Dark parts', '#2b3136', 0.8], concrete: ['Concrete', '#aaa79d', 0.95] },
+    make(b, p) { AIRCON[p.type](b, p, p.size); if (p.type !== 'wall') PS.drop(b); }
+  });
+}
+
+/* ---------- industrial lamp ---------- */
+/* What is left of a broken glass ball: rings from angle lo up to a jagged edge near hi (degrees), seen from both sides. */
+const shards = (b, q, r, o) => {
+  const n = b.seg(14, 9), k = 1 + b.detail, J = Array.from({ length: n }, () => lerp(o.lo, o.hi, q.range(0.45, 1)) * PI / 180), a = (i, j) => lerp(o.lo * PI / 180, J[j], (i <= k ? i : 2 * k + 1 - i) / k), s = i => (i <= k ? r : r * 0.95);
+  b.lathe(Array.from({ length: 2 * k + 2 }, () => [1, 0]), n, Object.assign({ caps: false, smooth: 60, rFn: (t, y, e, i, j) => cos(a(i, j)) * s(i), yFn: (t, y, e, i, j) => sin(a(i, j)) * s(i) * (o.ry || 1), mat: 'off' }, o));
+};
+/* Bulb that hangs down from a socket at the origin. */
+const hangingBulb = (b, q, p, r) => {
+  b.cyl(r * 0.5, r * 0.9, b.seg(12, 8), { at: [0, -r * 0.3, 0], mat: 'steel', bev: r * 0.06 }); const y = -r * 1.85;
+  if (p.broken) { b.group([0, y, 0], [180, 0, 0], () => shards(b, q, r, { lo: -70, hi: 12, ry: 1.25 })); b.cyl(r * 0.07, r * 1.3, 5, { at: [0, y + r * 0.5, 0], mat: 'steel', bev: 0 }); } else ball(b, r, { at: [0, y, 0], ry: 1.25, mat: p.on ? 'light' : 'off' });
+};
+/* Framed glass of w x h that faces +z; the frame stands d in front of z = 0. */
+const lampGlass = (b, q, p, w, h, d, k) => {
+  const f = 0.018 * k, W = w - f * 2, H = h - f * 2, z = d * 0.72; for (const e of [1, -1]) { b.box(w, f, d, { at: [0, e * (h - f) / 2, d / 2], mat: 'case', bev: 0.004 * k }); b.box(f, H, d, { at: [e * (w - f) / 2, 0, d / 2], mat: 'case', bev: 0.004 * k }); }
+  if (!p.broken) { quad(b, W, H, { at: [0, 0, z], mat: p.on ? 'light' : 'off' }); return; }
+  // jagged hole, the reflector and the dead lamp behind it
+  quad(b, W, H, { at: [0, 0, 0.003], mat: 'inside' }); b.box(W * 0.5, H * 0.24, d * 0.3, { at: [0, 0, d * 0.15], mat: 'steel', bev: 0.003 * k }); quad(b, W * 0.42, H * 0.15, { at: [0, 0, d * 0.3 + 0.002], mat: 'feed' });
+  const cx = q.sym(W * 0.12), cy = q.sym(H * 0.1), C = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(c => (Math.atan2(c[1] * H / 2 - cy, c[0] * W / 2 - cx) + PI * 2) % (PI * 2)), m = 12, A = Array.from({ length: m }, (_, i) => PI * 2 * (i + 0.5) / m).filter(a => !C.some(c => abs(c - a) < 0.08)).concat(C).sort((i, j) => i - j), V = [], F = [], n = A.length, hole = [];
+  for (const a of A) { const e = cos(a), s = sin(a), L = min(abs(e) < 1e-6 ? 1e9 : ((e > 0 ? W / 2 : -W / 2) - cx) / e, abs(s) < 1e-6 ? 1e9 : ((s > 0 ? H / 2 : -H / 2) - cy) / s), u = L * q.range(0.35, 0.85); hole.push([a, u, L]); V.push([cx + e * L, cy + s * L, z], [cx + e * u, cy + s * u, z]); }
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; F.push({ v: [i * 2, j * 2, j * 2 + 1, i * 2 + 1] }); } b.push(V, F, { over: true, mat: 'off' });
+  hole.forEach(([a, u, L], i) => { if (i % 3) return; const t = 0.003 * k, o = [-sin(a) * t, cos(a) * t], at = r => [cx + cos(a) * r, cy + sin(a) * r], P = at(u), Q = at(lerp(u, L, 0.9)); b.decal([[P[0] - o[0], P[1] - o[1]], Q, [P[0] + o[0], P[1] + o[1]]], { at: [0, 0, z + 0.002], mat: 'dark' }); });
+};
+/* Wire basket over an opening of radius r at y = 0 that looks down. */
+const basket = (b, r, deep, t) => {
+  const m = 2 + b.detail, c = [6, 8, 14][b.detail]; for (let i = 0; i < m; i++) { const a = PI * i / m; b.sweep(Array.from({ length: c + 1 }, (_, j) => { const g = PI * j / c; return [cos(a) * cos(g) * r, -sin(g) * deep, sin(a) * cos(g) * r]; }), t, 4, { mat: 'guard', up: [-sin(a), 0, cos(a)] }); }
+  for (const g of [5, 38]) b.ring(cos(g * PI / 180) * r, t, b.seg(20, 12), 4, { at: [0, -sin(g * PI / 180) * deep, 0], mat: 'guard' });
+};
+/* Lamp shade. P runs up its outside from the rim; the white inside follows it. */
+const shadeShell = (b, P, t) => { const y0 = P[0][1], H = P[P.length - 1][1] - y0, m = P.length; b.lathe(P.concat(P.slice().reverse().map(v => [v[0] - t, y0 + (v[1] - y0) * (1 - t / H)])), b.seg(28, 14), { closed: true, mat: 'shade', smooth: 50, slot: i => (i >= m && i < m * 2 - 1 ? 'inside' : 'shade') }); };
+/* Rod, cable or chain from y0 up to y1. */
+const hanger = (b, kind, x, y0, y1, k) => {
+  if (kind !== 'chain') { const r = (kind === 'rod' ? 0.009 : 0.0045) * k; b.cyl(r, y1 - y0, b.seg(8, 5), { at: [x, (y0 + y1) / 2, 0], mat: kind === 'rod' ? 'steel' : 'dark', bev: 0 }); return; }
+  const n = max(1, min(60, round((y1 - y0) / (0.032 * k)))), s = (y1 - y0) / n; for (let i = 0; i < n; i++) b.ring(s * 0.34, s * 0.1, b.detail > 1 ? 10 : 6, 4, { at: [x, y0 + s * (i + 0.5), 0], rot: [90, i % 2 ? 90 : 0, 0], scale: [1, 1, 1.85], mat: 'steel' });
+};
+/* Wall plate w x h at the back, its front at z; with bolts. */
+const wallPlate = (b, w, h, z, y, k) => { const t = 0.014 * k; b.box(w, h, t, { at: [0, y, z - t / 2], mat: 'steel', bev: 0.003 * k }); for (const s of [1, -1]) for (const e of [1, -1]) b.stud(0.007 * k, [s * (w / 2 - 0.016 * k), y + e * (h / 2 - 0.016 * k), z], 'z', { mat: 'bolt' }); };
+/* Cable pipe that runs up a wall from height y0. */
+const conduit = (b, y0, z, k) => { const L = 0.36 * k, r = 0.011 * k; b.cyl(r, L, b.seg(9, 6), { at: [0, y0 + L / 2 - 0.01 * k, z + r], mat: 'steel', bev: 0 }); b.cyl(r * 1.6, 0.03 * k, b.seg(10, 6), { at: [0, y0 + 0.012 * k, z + r * 1.2], mat: 'dark', bev: 0.003 * k }); b.box(0.062 * k, 0.018 * k, 0.026 * k, { at: [0, y0 + L * 0.68, z + 0.012 * k], mat: 'steel', bev: 0.003 * k }); for (const s of [1, -1]) b.stud(0.005 * k, [s * 0.023 * k, y0 + L * 0.68, z + 0.025 * k], 'z', { mat: 'bolt' }); };
+
+const FIXTURE = {
+  dome(b, p, k, q) {
+    const R = 0.25 * k * p.wide, H = 0.2 * k, rn = 0.07 * k, c = 4 + b.detail * 2, P = [[R * 1.03, 0], [R * 1.03, 0.014 * k, 1]], end = Math.acos(rn / R); for (let i = 0; i <= c; i++) { const a = end * i / c; P.push([cos(a) * R, 0.016 * k + sin(a) / sin(end) * (H - 0.016 * k)]); }
+    const deep = p.guard ? 0.07 * k : 0, y1 = 0.45 * k, a = abs(p.swing) * PI / 180, Y = (y1 + p.drop) * cos(a) + hypot(deep * cos(a), R * 1.03 * sin(a)) + (p.guard ? 0.0035 * k : 0); // the lowest point just touches the ground
+    b.cyl(0.055 * k, 0.03 * k, b.seg(16, 9), { at: [0, Y + 0.012 * k, 0], mat: 'steel', bev: 0.006 * k });
+    b.moving('Lamp', [0, Y, 0], [0, 0, p.swing], () => b.group([0, -p.drop - y1, 0], null, () => {
+      shadeShell(b, P, 0.008 * k); b.cyl(rn * 1.12, 0.018 * k, b.seg(18, 10), { at: [0, H, 0], mat: 'steel', bev: 0.004 * k }); if (p.guard) basket(b, R * 0.99, deep, 0.0035 * k); b.group([0, H - 0.012 * k, 0], null, () => hangingBulb(b, q, p, 0.052 * k));
+      b.cyl(rn * 0.72, 0.09 * k, b.seg(14, 8), { at: [0, H + 0.05 * k, 0], mat: 'dark', bev: 0 }); const m = [8, 12, 18][b.detail]; for (let i = 0; i < m; i++) { const g = PI * 2 * i / m; b.box(0.007 * k, 0.08 * k, 0.026 * k, { at: [sin(g) * rn * 0.8, H + 0.048 * k, cos(g) * rn * 0.8], rot: [0, g * 180 / PI, 0], mat: 'case', bev: 0 }); } // cooling neck
+      b.box(0.15 * k, 0.05 * k, 0.15 * k, { at: [0, H + 0.112 * k, 0], mat: 'case', bev: 0.014 * k }); b.box(0.172 * k, 0.014 * k, 0.172 * k, { at: [0, H + 0.142 * k, 0], mat: 'steel', bev: 0.004 * k }); b.box(0.155 * k, 0.07 * k, 0.155 * k, { at: [0, H + 0.182 * k, 0], top: [0.72, 0.72], mat: 'case', bev: 0.014 * k }); for (const s of [1, -1]) for (const e of [1, -1]) b.stud(0.007 * k, [s * 0.075 * k, H + 0.149 * k, e * 0.075 * k], 'y', { mat: 'bolt' });
+      b.cyl(0.02 * k, 0.04 * k, b.seg(10, 7), { at: [0, y1 - 0.018 * k, 0], mat: 'steel', bev: 0.004 * k }); hanger(b, p.hang, 0, y1, y1 + p.drop, k);
+    }));
+  },
+  arm(b, p, k, q) {
+    const R = 0.28 * k * p.wide, D = max(0.44 * k * p.reach, R + 0.03 * k), P = [[R * 1.02, 0], [R * 1.02, 0.012 * k, 1], [R * 0.97, 0.018 * k], [R * 0.66, 0.066 * k], [R * 0.36, 0.108 * k], [0.068 * k, 0.142 * k]], y0 = 0.29 * k, y1 = 0.52 * k;
+    shadeShell(b, P, 0.007 * k); b.lathe([[0.066 * k, 0.138 * k], [0.05 * k, 0.17 * k], [0.044 * k, 0.262 * k], [0.05 * k, 0.268 * k, 1], [0.05 * k, 0.284 * k], [0.03 * k, 0.296 * k]], b.seg(18, 10), { mat: 'case', smooth: 40 }); b.group([0, 0.15 * k, 0], null, () => hangingBulb(b, q, p, 0.045 * k)); if (p.guard) basket(b, R * 0.985, 0.05 * k, 0.0035 * k);
+    const G = [[0, 0.285 * k, 0]], m = [3, 5, 9][b.detail], r1 = min(0.12 * k, D * 0.28), r2 = 0.08 * k, x = D * 0.58, turn = (z, y, r, g0, g1) => { for (let i = 0; i <= m; i++) { const g = lerp(g0, g1, i / m) * PI / 180; G.push([0, y + sin(g) * r, -z + cos(g) * r]); } };
+    turn(r1, y1 - r1, r1, 0, 90); turn(x - r1, y1 - r1, r1, 90, 180); turn(x + r2, y0 + r2, r2, 0, -90); G.push([0, y0, -D]); // up, over and down, then out to the wall
+    b.sweep(G, 0.013 * k, b.seg(10, 6), { mat: 'steel', up: [1, 0, 0] }); wallPlate(b, 0.11 * k, 0.17 * k, -D, y0, k); b.cyl(0.027 * k, 0.03 * k, b.seg(12, 8), { at: [0, y0, -D + 0.012 * k], rot: [90, 0, 0], mat: 'case', bev: 0.005 * k });
+  },
+  bar(b, p, k, q) {
+    const L = 1.2 * k * p.wide, W = 0.17 * k, h = 0.055 * k, lens = 0.024 * k, fork = 0.16 * k, top = lens + h, a = abs(p.swing) * PI / 180, drop = p.drop + fork, low = p.guard ? 0.028 * k : p.broken ? 0.0075 * k : 0, Y = (top + low + drop) * cos(a) + W / 2 * sin(a), xs = L * 0.34, state = p.on ? 'light' : 'off';
+    for (const s of [1, -1]) b.cyl(0.03 * k, 0.02 * k, b.seg(12, 8), { at: [s * xs, Y + 0.008 * k, 0], mat: 'steel', bev: 0.004 * k });
+    b.moving('Lamp', [0, Y, 0], [p.swing, 0, 0], () => b.group([0, -drop - top, 0], null, () => {
+      b.extrude([[-W / 2, lens], [W / 2, lens], [W / 2, lens + h * 0.35], [W * 0.3, top], [-W * 0.3, top], [-W / 2, lens + h * 0.35]], L, { rot: [0, 90, 0], mat: 'shade', bev: 0.004 * k, smooth: 25 }); quad(b, L * 0.98, W * 0.95, { at: [0, lens - 0.002, 0], rot: [90, 0, 0], mat: 'inside' });
+      for (const s of [1, -1]) { b.box(0.022 * k, h + lens * 0.9, W * 1.05, { at: [s * (L / 2 + 0.008 * k), lens * 0.1 + (h + lens * 0.9) / 2, 0], mat: 'case', bev: 0.005 * k }); b.group([s * (L / 2 + 0.019 * k), top * 0.56, 0], [0, s * 90, 0], () => { for (let i = 0; i < 4; i++) quad(b, 0.008 * k, h * 0.5, { at: [(i - 1.5) * 0.022 * k, 0, 0.002], mat: 'dark' }); }); }
+      if (!p.broken) b.box(L * 0.985, lens * 1.1, W * 0.9, { at: [0, lens * 0.56, 0], mat: state, bev: 0.006 * k });
+      else for (const e of [1, -1]) { const z = e * W * 0.24, r = 0.013 * k, l = e > 0 ? L * 0.97 : L * 0.36; b.cyl(r, l, b.seg(9, 6), { at: [e > 0 ? 0 : -L * 0.485 + l / 2, lens * 0.35, z], rot: [0, 0, 90], mat: 'off', bev: 0 }); if (e < 0) b.group([-L * 0.485 + l, lens * 0.35, z], [0, 0, -90], () => shards(b, q, r, { lo: 0, hi: 75, ry: 3 })); for (const s of [1, -1]) b.box(0.02 * k, lens * 1.4, 0.034 * k, { at: [s * L * 0.485, lens * 0.4, z], mat: 'steel', bev: 0 }); } // bare tubes, one of them snapped
+      if (p.guard) { const n = max(3, round(L / k * [5, 8, 13][b.detail])), t = 0.0034 * k; for (let i = 0; i < n; i++) b.sweep([[L * ((i + 0.5) / n - 0.5), lens, W * 0.5], [L * ((i + 0.5) / n - 0.5), -low * 0.8, W * 0.42], [L * ((i + 0.5) / n - 0.5), -low * 0.8, -W * 0.42], [L * ((i + 0.5) / n - 0.5), lens, -W * 0.5]], t, 4, { mat: 'guard', up: [1, 0, 0] }); for (const z of [-0.36, 0, 0.36]) b.box(L * 0.98, t * 1.8, t * 1.8, { at: [0, -low * 0.8, z * W], mat: 'guard', bev: 0 }); }
+      for (const s of [1, -1]) { const x = s * xs, y = top + fork; for (const e of [1, -1]) { b.sweep([[x + e * 0.075 * k, top, 0], [x, y, 0]], 0.0042 * k, 4, { mat: 'steel' }); b.box(0.02 * k, 0.014 * k, 0.026 * k, { at: [x + e * 0.075 * k, top + 0.004 * k, 0], mat: 'steel', bev: 0.002 * k }); } b.cyl(0.009 * k, 0.026 * k, b.seg(8, 6), { at: [x, y, 0], mat: 'steel', bev: 0.002 * k }); hanger(b, p.hang, x, y, y + p.drop, k); }
+      b.box(0.12 * k, 0.03 * k, 0.07 * k, { at: [0, top + 0.01 * k, 0], mat: 'case', bev: 0.006 * k });
+    }));
+  },
+  flood(b, p, k, q) {
+    const W = 0.42 * k * p.wide, H = 0.29 * k, D = 0.075 * k, f = 0.042 * k, spin = hypot(H / 2, D / 2 + f) + 0.025 * k, X = W / 2 + 0.026 * k, t = 0.012 * k;
+    const head = (name, x, y, z) => b.moving(name, [x, y, z], [p.aim, 0, 0], () => {
+      b.box(W, H, D * 0.5, { at: [0, 0, D * 0.25], mat: 'case', bev: 0.008 * k }); b.group([0, 0, D * 0.02], [-90, 0, 0], () => b.box(W * 0.94, D * 0.56, H * 0.92, { at: [0, D * 0.27, 0], top: [0.8, 0.72], mat: 'case', bev: 0.008 * k })); b.group([0, 0, D / 2], null, () => lampGlass(b, q, p, W, H, f, k));
+      const n = [5, 9, 15][b.detail]; for (let i = 0; i < n; i++) b.box(0.007 * k, H * 0.62, D * 0.42, { at: [W * 0.72 * ((i + 0.5) / n - 0.5), 0, -D * 0.62], mat: 'case', bev: 0 }); // cooling fins
+      for (const s of [1, -1]) { b.cyl(0.03 * k, 0.02 * k, b.seg(14, 8), { at: [s * (W / 2 + 0.008 * k), 0, 0], rot: [0, 0, 90], mat: 'case', bev: 0.004 * k }); b.cyl(0.024 * k, 0.018 * k, b.seg(12, 6), { at: [s * (X + t * 0.9), 0, 0], rot: [0, 0, 90], mat: 'bolt', bev: 0.004 * k }); }
+      if (p.guard) { const g = 0.0042 * k, z1 = D / 2 + f + 0.012 * k, m = [3, 5, 7][b.detail]; for (let i = 0; i < m; i++) b.box(g, H * 0.98, g, { at: [W * 0.9 * ((i + 0.5) / m - 0.5), 0, z1], mat: 'guard', bev: 0 }); for (const v of [-0.47, 0, 0.47]) b.box(W * 0.98, g, g, { at: [0, v * H, z1 + g * 0.8], mat: 'guard', bev: 0 }); for (const s of [1, -1]) for (const v of [-0.47, 0.47]) b.box(g * 2, g * 2, 0.02 * k, { at: [s * W * 0.47, v * H, z1 - 0.006 * k], mat: 'guard', bev: 0 }); }
+    });
+    // U bracket: its arms run from the pivots along -y to a bar at distance spin
+    const yoke = () => { for (const s of [1, -1]) b.box(t, spin + 0.03 * k, 0.042 * k, { at: [s * X, -spin / 2 + 0.012 * k, 0], mat: 'steel', bev: 0.003 * k }); b.box(X * 2 + t, t, 0.042 * k, { at: [0, -spin, 0], mat: 'steel', bev: 0.003 * k }); };
+    if (p.mount === 'floor') { const y = spin + t / 2; b.group([0, y, 0], null, yoke); for (const s of [1, -1]) b.stud(0.011 * k, [s * W * 0.25, t, 0], 'y', { mat: 'bolt' }); head('Lamp', 0, y, 0); }
+    if (p.mount === 'wall') { const a = p.aim * PI / 180, y = max(0.075 * k, ...[-1, 1].flatMap(s => [-D * 0.85, D / 2 + f + (p.guard ? 0.018 * k : 0)].map(z => z * sin(a) - s * H / 2 * cos(a)))); b.group([0, y, 0], [90, 0, 0], yoke); wallPlate(b, 0.12 * k, 0.15 * k, -spin - t / 2, y, k); conduit(b, y + 0.07 * k, -spin - t / 2 - 0.014 * k, k); head('Lamp', 0, y, 0); }
+    if (p.mount === 'tripod') {
+      const n = p.heads, h = max(p.h, spin + 0.45 * k), r = 0.014 * k, gap = X * 2 + 0.07 * k, y = h + spin + r; tripod(b, h, r, h * 0.5, h * 0.3); b.cyl(r, h, b.seg(12, 7), { at: [0, h / 2, 0], mat: 'steel', bev: 0 }); b.box(n > 1 ? gap + W * 0.7 : W * 0.5, r * 2, r * 2, { at: [0, h, 0], mat: 'accent', bev: 0.004 * k }); b.cyl(r * 2, r * 2.4, b.seg(12, 8), { at: [0, h * 0.72, 0], mat: 'accent', bev: 0.003 * k }); b.cyl(r * 0.7, r * 4, 7, { at: [0, h * 0.72, r * 2.4], rot: [90, 0, 0], mat: 'dark', bev: 0 });
+      for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * gap; b.group([x, y, 0], null, yoke); head(n > 1 ? 'Lamp' + (i + 1) : 'Lamp', x, y, 0); }
+      b.sweep(rounded(b, [[r, h - r, -r * 1.2], [r * 2.4, h * 0.6, -r * 2], [r * 1.4, h * 0.3, -r * 2.2], [r * 2, r * 0.6, -r * 5], [h * 0.22, r * 0.6, -h * 0.2]], 0.1 * k), 0.006 * k, b.seg(6, 4), { mat: 'dark', up: [0, 0, 1] });
+    }
+  },
+  box(b, p, k, q) {
+    const W = 0.34 * k * p.wide, H = 0.24 * k, D = 0.17 * k, A = [D * 0.6, 0.012 * k], C = [D * 0.94, H * 0.72], L = hypot(C[0] - A[0], C[1] - A[1]), g = Math.atan2(C[1] - A[1], C[0] - A[0]) * 180 / PI;
+    b.extrude([[0, 0], [D * 0.58, 0], A, C, [D * 1.12, H * 0.74], [D * 1.12, H * 0.84], [D * 0.9, H], [0, H]], W, { rot: [0, -90, 0], mat: 'shade', bev: 0.007 * k, smooth: 25 });
+    b.group([0, (A[1] + C[1]) / 2, (A[0] + C[0]) / 2], [90 - g, 0, 0], () => { lampGlass(b, q, p, W * 0.92, L * 0.95, 0.024 * k, k); if (p.guard) { const t = 0.0042 * k, m = [3, 5, 7][b.detail]; for (let i = 0; i < m; i++) b.box(t, L * 0.95, t, { at: [W * 0.84 * ((i + 0.5) / m - 0.5), 0, 0.032 * k], mat: 'guard', bev: 0 }); for (const v of [-0.42, 0.42]) b.box(W * 0.9, t, 0.014 * k, { at: [0, v * L, 0.028 * k], mat: 'guard', bev: 0 }); } });
+    for (const s of [1, -1]) { b.group([s * W / 2, H * 0.62, D * 0.36], [0, s * 90, 0], () => { for (let i = 0; i < 4; i++) quad(b, D * 0.4, 0.007 * k, { at: [0, (i - 1.5) * 0.017 * k, 0.002], mat: 'dark' }); }); b.cyl(0.01 * k, 0.012 * k, 6, { at: [s * W * 0.42, H * 0.79, D * 1.125], rot: [90, 0, 0], mat: 'bolt', bev: 0.002 * k, smooth: 25 }); }
+    b.box(W * 0.86, H * 0.9, 0.02 * k, { at: [0, H * 0.5, -0.008 * k], mat: 'steel', bev: 0.004 * k }); conduit(b, H, -0.018 * k, k);
+  },
+  round(b, p, k, q) {
+    const R = 0.135 * k * p.wide, y = R * 1.3, n = b.seg(26, 14), z = 0.05 * k, r = R * 0.8;
+    b.group([0, y, 0], [90, 0, 0], () => { // the wall is below, the lamp looks up along y
+      b.lathe(PS.chamfer([[R * 0.9, 0], [R, 0.012 * k], [R, z * 0.8], [R * 0.93, z], [r, z]], b.bev(0.004 * k)), n, { mat: 'case', caps: 'bottom', smooth: 40 }); b.decal(circle(r * 1.01, n), { at: [0, z - 0.004 * k, 0], rot: [-90, 0, 0], mat: 'inside' });
+      for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, i * 90 + 45, 0], () => { b.box(0.05 * k, z * 0.72, 0.05 * k, { at: [0, z * 0.36, R * 1.03], mat: 'case', bev: 0.009 * k }); b.stud(0.013 * k, [0, z * 0.72, R * 1.05], 'y', { mat: 'bolt', always: true }); });
+      if (p.broken) { b.group([0, z, 0], null, () => shards(b, q, r, { lo: 0, hi: 62, ry: 0.62 })); b.box(0.05 * k, 0.03 * k, 0.05 * k, { at: [0, z + 0.008 * k, 0], mat: 'steel', bev: 0.004 * k }); b.group([0, z + 0.02 * k, 0], [180, 0, 0], () => hangingBulb(b, q, p, 0.022 * k)); }
+      else ball(b, r, { at: [0, z, 0], from: 0, ry: 0.62, seg: 26, mat: p.on ? 'light' : 'off' });
+      b.ring(r * 1.04, 0.007 * k, n, b.detail ? 6 : 4, { at: [0, z, 0], mat: 'shade' }); if (p.guard) b.group([0, z, 0], [180, 0, 0], () => basket(b, r * 1.12, r * 0.74, 0.0052 * k));
+    });
+    conduit(b, y + R * 0.97, 0, k);
+  }
+};
+{
+  const on = (c, ...l) => Object.assign(c, { when: p => l.includes(p.type) });
+  prop({
+    id: 'indlamp', name: 'Industrial lamp', cat: 'Industrial', style: { wonk: 0, wear: 0, grad: 0.3, edge: 0.45 },
+    params: [S('type', 'Type', { dome: 'Hanging dome', arm: 'Wall lamp on an arm', bar: 'Hanging light bar', flood: 'Floodlight', box: 'Wall box light', round: 'Round wall light' }, 'dome'), R('size', 'Size', 0.5, 2.5, 0.05, 1, '×'), R('wide', 'Width', 0.7, 1.8, 0.05, 1, '×'),
+      on(S('hang', 'Hanging from', { rod: 'Rod', cable: 'Cable', chain: 'Chain' }, 'rod'), 'dome', 'bar'), on(R('drop', 'Hanging length', 0.05, 3, 0.05, 0.5, 'm'), 'dome', 'bar'), on(R('swing', 'Swing', -45, 45, 1, 0, '°'), 'dome', 'bar'), on(R('reach', 'Arm length', 0.7, 2, 0.05, 1, '×'), 'arm'),
+      on(S('mount', 'Mounting', { floor: 'Floor bracket', wall: 'Wall bracket', tripod: 'Tripod' }, 'floor'), 'flood'), Object.assign(R('h', 'Stand height', 0.5, 3, 0.05, 1.5, 'm'), { when: p => p.type === 'flood' && p.mount === 'tripod' }), Object.assign(R('heads', 'Lamps', 1, 3, 1, 2), { when: p => p.type === 'flood' && p.mount === 'tripod' }), on(R('aim', 'Aim down', -90, 90, 1, 0, '°'), 'flood'),
+      T('guard', 'Wire guard', false), T('broken', 'Broken', false), Object.assign(T('on', 'Switched on', true), { when: p => !p.broken })],
+    colors: { shade: ['Shade', '#2f7a62', 0.4, 0.15], inside: ['Reflector', '#f3f1e6', 0.6], case: ['Housing', '#4a555c', 0.5, 0.4], light: ['Light', '#ffdf8e', 0.3, 0, 2], off: ['Glass, off', '#cfdadb', 0.15], steel: ['Metal', '#87939a', 0.4, 0.7], guard: ['Wire guard', '#c3cbcf', 0.35, 0.8], accent: ['Tripod clamps', '#f0b52e', 0.5, 0.1], feed: ['Dead lamp', '#c9a24a', 0.6], dark: ['Cables and dark parts', '#2b3136', 0.8], bolt: ['Bolts', '#c5ccd0', 0.3, 0.8] },
+    make(b, p) { FIXTURE[p.type](b, p, p.size, b.fork()); if (p.type !== 'dome' && p.type !== 'bar' && !(p.type === 'flood' && p.mount === 'wall')) PS.drop(b); }
+  });
+}
 })();
