@@ -16,6 +16,7 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/mesh.js` | Geometry kernel: beveled box, lathe, extrude, sweep, convex hull, hidden-face removal, deformers, face-weighted normals, vertex colors, collision hull |
 | `js/props-common.js` | Prop registry and shared shapes (stripes, symbols, planks of a disc) |
 | `js/props-*.js` | The prop generators. A prop's `cat` decides its library section; the sections are listed in `PS.cats` in `props-common.js` |
+| `js/nature-kit.js` | Pieces the Nature props are built from: weathered stone, bark, moss, leaves, blades (`PS.nature`) |
 | `js/export-glb.js` | glTF 2.0 binary writer |
 | `js/export-fbx.js` | FBX 7.4 binary writer |
 | `js/zip.js` | Zip writer for multi-file exports |
@@ -52,6 +53,18 @@ PS.prop({
 
 For a wall or fence, add `...PS.PLAN` to `params` and build it through `PS.run()` (see
 `js/props-walls.js`) to get the straight, corner and arc layouts.
+
+A select can bring its own defaults, as the species of a tree does. List them in `looks`; settings the
+user has not touched follow the choice:
+
+```js
+looks: { type: { birch: { colors: { bark: '#c4beb3' }, params: { h: 8 } } } }
+```
+
+Raise `rev` when a prop is redesigned, so that settings saved for the old version are dropped.
+
+Any part can take `shade`, a brightness per vertex (a list, or a function of the position) for hollows and
+worn edges, and `nrm`, a normal per vertex, which foliage uses to be lit as one volume.
 
 `b.detail` is 0, 1 or 2; `b.wonk` (crookedness) and `b.wear` (chips and dents) run from 0 to 1 and
 are set in the prop's `style`; `b.chips` is false when chips are switched off. Draw

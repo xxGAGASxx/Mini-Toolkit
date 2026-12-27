@@ -4,12 +4,9 @@
 const PS = globalThis.PS, $ = id => document.getElementById(id), KEY = 'propsmith-1';
 const el = (tag, props, ...kids) => { const e = Object.assign(document.createElement(tag), props); for (const k of kids) if (k != null) e.append(k); return e; };
 const defOf = id => PS.props.find(p => p.id === id) || PS.props[0];
-const fresh = d => ({
-  id: d.id, name: d.id, seed: 1, params: Object.fromEntries(d.params.map(p => [p.id, p.def])),
-  colors: Object.fromEntries(Object.entries(d.colors).map(([k, v]) => [k, v[1]])), style: Object.assign({}, PS.STYLE, d.style)
-});
+const fresh = d => Object.assign({ id: d.id, name: d.id, seed: 1 }, PS.defaults(d), { style: Object.assign({}, PS.STYLE, d.style) }, d.rev ? { rev: d.rev } : null);
 /* Merges saved settings into defaults, so old saves survive new parameters. Wonk and wear are fixed per prop, never loaded. */
-const revive = s => { const d = PS.props.find(p => p.id === (s && s.id)); if (!d) return null; const f = fresh(d); f.seed = +s.seed || 1; for (const k of ['params', 'colors', 'style']) for (const q in f[k]) if (q !== 'wonk' && q !== 'wear' && s[k] && typeof s[k][q] === typeof f[k][q]) f[k][q] = s[k][q]; return f; };
+const revive = s => { const d = PS.props.find(p => p.id === (s && s.id)); if (!d) return null; const f = fresh(d); if ((s.rev || 0) !== (d.rev || 0)) return f; f.seed = +s.seed || 1; for (const k of ['params', 'colors', 'style']) for (const q in f[k]) if (q !== 'wonk' && q !== 'wear' && s[k] && typeof s[k][q] === typeof f[k][q]) f[k][q] = s[k][q]; return f; };
 
 const OUT = { format: 'glb', color: 'both', pivot: 'base', split: true, collision: false, quads: false, target: 'unity', what: 'one' };
 let saved = {}, out = Object.assign({}, OUT), S = null; const folded = new Set();
@@ -82,10 +79,16 @@ const toggle = (id, label, get, set) => { const c = el('input', { type: 'checkbo
 const pick = (id, label, opts, get, set) => { const s = el('select', { id: 'c-' + id }, ...Object.entries(opts).map(([v, t]) => el('option', { value: v, textContent: t }))); s.value = get(); s.onchange = () => set(s.value); return el('div', { className: 'row' }, el('label', { htmlFor: s.id, textContent: label }), s); };
 const seg = (host, name, opts, get, set) => { host.replaceChildren(...Object.entries(opts).map(([v, t]) => { const i = el('input', { type: 'radio', name, value: v, id: name + '-' + v, checked: String(get()) === v }); i.onchange = () => set(v); return el('label', {}, i, el('span', { textContent: t })); })); return host; };
 
+/* After a select with looks changed: settings still at the old defaults move to the new ones, and a color mood is kept. */
+const retune = (d, was) => {
+  const to = PS.defaults(d, S.params), slots = Object.keys(d.colors), f = Object.values(MOODS).find(m => slots.every(s => S.colors[s] === m(was.colors[s])));
+  for (const s of slots) if (f) S.colors[s] = f(to.colors[s]); else if (S.colors[s] === was.colors[s]) S.colors[s] = to.colors[s];
+  for (const k in to.params) if (S.params[k] === was.params[k]) S.params[k] = to.params[k];
+};
 const pShape = () => {
   const d = defOf(S.id), rows = d.params.map(p => {
     const get = () => S.params[p.id], set = v => { S.params[p.id] = v; };
-    if (p.type === 'range') return range(p, get, set); const now = v => { set(v); rebuild(p.id === 'plan'); sync(); commit(); };
+    if (p.type === 'range') return range(d.looks ? Object.assign({}, p, { def: PS.defaults(d, S.params).params[p.id] }) : p, get, set); const now = v => { const look = d.looks && d.looks[p.id], was = look && PS.defaults(d, S.params); set(v); if (look) retune(d, was); rebuild(p.id === 'plan' || !!look); if (look) { pShape(); pColor(); $('c-' + p.id).focus(); } else sync(); commit(); };
     return p.type === 'bool' ? toggle(p.id, p.label, get, now) : pick(p.id, p.label, p.opts, get, now);
   });
   const sync = () => d.params.forEach((p, i) => { if (p.when) rows[i].hidden = !p.when(S.params); }); sync();
@@ -95,7 +98,7 @@ const pShape = () => {
     el('div', { className: 'group', textContent: 'Detail level' }), seg(el('div', { className: 'seg' }), 'detail', { 0: 'Low', 1: 'Medium', 2: 'High' }, () => S.style.detail, v => { S.style.detail = +v; rebuild(); commit(); }),
     el('div', { className: 'group', textContent: 'Mesh' }), ...styleRows(MESH, base),
     el('button', { className: 'plain', textContent: 'Use this mesh on every prop', onclick: () => spread(keys.filter(k => !ONLY[k] || model[ONLY[k]]), 'Detail level and mesh') }),
-    el('button', { className: 'plain', textContent: 'Reset shape', onclick: () => { S.params = fresh(d).params; for (const k of keys) S.style[k] = base[k]; rebuild(true); pShape(); commit(); } })); limits();
+    el('button', { className: 'plain', textContent: 'Reset shape', onclick: () => { const was = PS.defaults(d, S.params); S.params = fresh(d).params; retune(d, was); for (const k of keys) S.style[k] = base[k]; rebuild(true); pShape(); pColor(); commit(); } })); limits();
 };
 
 const SHADE = [['grad', 'Ground shade', 0, 1, 0.05], ['tint', 'Part variation', 0, 1, 0.05], ['edge', 'Edge highlight', 0, 1, 0.05]];
@@ -124,15 +127,15 @@ const hex = ([h, s, l]) => { h = (h % 1 + 1) % 1; s = PS.clamp(s, 0, 1); l = PS.
 const mix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(PS.lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), t)).toString(16).padStart(2, '0')).join('');
 const MOODS = { Original: c => c, Vivid: c => { const q = hsl(c); return hex([q[0], q[1] * 1.45, q[2] * 1.03]); }, Faded: c => { const q = hsl(c); return mix(hex([q[0], q[1] * 0.45, q[2]]), '#cfc6b4', 0.25); }, Rusted: c => { const q = hsl(c); return mix(hex([q[0], q[1] * 0.7, q[2] * 0.85]), '#8a4a25', 0.42); }, Frosted: c => { const q = hsl(c); return mix(hex([q[0], q[1] * 0.6, q[2]]), '#bfe0f2', 0.42); }, Night: c => { const q = hsl(c); return mix(hex([q[0], q[1] * 0.8, q[2] * 0.62]), '#1f2a5c', 0.36); } };
 const pColor = () => {
-  const d = defOf(S.id), slots = Object.keys(d.colors), kids = [el('div', { className: 'group', textContent: 'Mood' })];
-  kids.push(el('div', { className: 'moods' }, ...Object.entries(MOODS).map(([n, f]) => el('button', { onclick: () => { for (const s of slots) S.colors[s] = f(d.colors[s][1]); rebuild(); pColor(); commit(); } }, el('i', {}, ...slots.slice(0, 5).map(s => { const b = el('b'); b.style.background = f(d.colors[s][1]); return b; })), n))));
+  const d = defOf(S.id), slots = Object.keys(d.colors), own = PS.defaults(d, S.params).colors, kids = [el('div', { className: 'group', textContent: 'Mood' })];
+  kids.push(el('div', { className: 'moods' }, ...Object.entries(MOODS).map(([n, f]) => el('button', { onclick: () => { for (const s of slots) S.colors[s] = f(own[s]); rebuild(); pColor(); commit(); } }, el('i', {}, ...slots.slice(0, 5).map(s => { const b = el('b'); b.style.background = f(own[s]); return b; })), n))));
   kids.push(el('button', { className: 'plain', style: 'margin:0 0 6px', textContent: 'Shift all hues at random', onclick: () => { const t = 0.12 + Math.random() * 0.76; for (const s of slots) { const q = hsl(S.colors[s]); S.colors[s] = hex([q[0] + t, q[1], q[2]]); } rebuild(); pColor(); commit(); } }), el('div', { className: 'group', textContent: 'Parts' }));
   for (const s of slots) { const code = el('code', { textContent: S.colors[s] }), i = el('input', { type: 'color', id: 'col-' + s, value: S.colors[s] }); i.oninput = () => { S.colors[s] = i.value; code.textContent = i.value; later(); }; i.onchange = commit; kids.push(el('div', { className: 'swatch' }, i, el('label', { htmlFor: i.id, textContent: d.colors[s][0] }), code)); }
   const base = Object.assign({}, PS.STYLE, d.style), keys = SHADE.map(q => q[0]);
   kids.push(el('div', { className: 'group', textContent: 'Vertex shading' })); if (out.color === 'materials') kids.push(el('p', { className: 'hint', textContent: 'Off while Export is set to materials only.' }));
   for (const [id, label, min, max, step] of SHADE) kids.push(range({ id: 's-' + id, label, min, max, step, def: base[id] }, () => S.style[id], v => { S.style[id] = v; }));
   kids.push(el('button', { className: 'plain', textContent: 'Use this shading on every prop', onclick: () => spread(keys, 'Shading') }),
-    el('button', { className: 'plain', textContent: 'Reset colors', onclick: () => { S.colors = fresh(d).colors; for (const k of keys) S.style[k] = base[k]; rebuild(); pColor(); commit(); } }));
+    el('button', { className: 'plain', textContent: 'Reset colors', onclick: () => { S.colors = PS.defaults(d, S.params).colors; for (const k of keys) S.style[k] = base[k]; rebuild(); pColor(); commit(); } }));
   $('p-color').replaceChildren(...kids);
 };
 
@@ -213,7 +216,12 @@ let tt = 0; const toast = m => { const t = $('toast'); t.textContent = m; t.clas
 const refresh = fit => { $('seed').value = S.seed; pShape(); pDeform(); pColor(); pExport(); foot(); mark(); folds(); rebuild(fit); if (fit) tiles[S.id].scrollIntoView({ block: 'nearest', inline: 'nearest' }); };
 const seedNew = () => 1 + Math.floor(Math.random() * 99999);
 const roll = () => { S.seed = seedNew(); $('seed').value = S.seed; rebuild(); commit(); };
-const wild = () => { S.seed = seedNew(); $('seed').value = S.seed; for (const p of defOf(S.id).params) { if (p.type === 'range') { const t = Math.pow(Math.random(), 1.4), e = Math.random() < 0.5 ? p.min : p.max, k = p.id === 'open' ? (Math.random() < 0.5 ? p.min : PS.lerp(p.min, p.max, Math.random())) : PS.lerp(p.def, e, t * 0.8); S.params[p.id] = +(Math.round((k - p.min) / p.step) * p.step + p.min).toFixed(4); } else S.params[p.id] = p.type === 'bool' ? Math.random() < 0.5 : Object.keys(p.opts)[Math.floor(Math.random() * Object.keys(p.opts).length)]; } pShape(); rebuild(true); commit(); };
+const wild = () => {
+  const d = defOf(S.id), was = PS.defaults(d, S.params); S.seed = seedNew(); $('seed').value = S.seed;
+  for (const id in d.looks || {}) { const o = Object.keys(d.params.find(p => p.id === id).opts); S.params[id] = o[Math.floor(Math.random() * o.length)]; } if (d.looks) retune(d, was);
+  const own = PS.defaults(d, S.params).params; for (const p of d.params) { if (d.looks && d.looks[p.id]) continue; if (p.type === 'range') { const t = Math.pow(Math.random(), 1.4), e = Math.random() < 0.5 ? p.min : p.max, k = p.id === 'open' ? (Math.random() < 0.5 ? p.min : PS.lerp(p.min, p.max, Math.random())) : PS.lerp(own[p.id], e, t * 0.8); S.params[p.id] = +(Math.round((k - p.min) / p.step) * p.step + p.min).toFixed(4); } else S.params[p.id] = p.type === 'bool' ? Math.random() < 0.5 : Object.keys(p.opts)[Math.floor(Math.random() * Object.keys(p.opts).length)]; }
+  pShape(); if (d.looks) pColor(); rebuild(true); commit();
+};
 $('roll').onclick = roll; $('wild').onclick = wild; $('undo').onclick = () => jump(past, future); $('redo').onclick = () => jump(future, past); $('export').onclick = run;
 $('seed').onchange = () => { S.seed = PS.clamp(Math.round(+$('seed').value) || 1, 1, 99999); $('seed').value = S.seed; rebuild(); commit(); };
 seg($('format'), 'fmt', { glb: 'GLB', fbx: 'FBX' }, () => out.format, v => { out.format = v; store(); pExport(); foot(); });

@@ -5,6 +5,8 @@
  *   F       [{v:[index...], s:slot, e:isEdge, h:isHidden}]
  *   convex  true when the part can hide other faces inside it
  *   smooth  crease angle in degrees, used for face-weighted normals
+ *   k       optional brightness per vertex, a number or [r,g,b], multiplied onto the part color
+ *   nrm     optional normal per vertex, used instead of the computed ones (foliage)
  * Units are meters, Y is up, +Z is the front.
  *
  * Nothing here touches the DOM, so it also runs in Node.
@@ -178,6 +180,9 @@ class Builder {
       tint: (o.tint || 0), node: this.node, over: !!o.over, mat: o.mat,
       F: F.map(f => ({ v: flip ? f.v.slice().reverse() : f.v, s: f.s || o.mat, e: f.e ? 1 : 0, h: 0 }))
     };
+    // o.shade is a list with one entry per vertex, or a function of the local position; o.nrm is a list of normals
+    if (o.shade) part.k = typeof o.shade === 'function' ? V.map((p, i) => o.shade(p, i)) : o.shade;
+    if (o.nrm) part.nrm = o.nrm.map(n => norm([m[0] * n[0] + m[1] * n[1] + m[2] * n[2], m[4] * n[0] + m[5] * n[1] + m[6] * n[2], m[8] * n[0] + m[9] * n[1] + m[10] * n[2]]));
     this.parts.push(part); return part;
   }
 
@@ -533,7 +538,9 @@ function slice(p, axis, c) {
   const cut = new Map(), out = [];
   const mid = (a, b) => {
     const k = min(a, b) + '_' + max(a, b);
-    if (!cut.has(k)) { const A = p.V[a], B = p.V[b], t = (c - A[axis]) / (B[axis] - A[axis]), m = [0, 1, 2].map(i => i === axis ? c : lerp(A[i], B[i], t)); cut.set(k, p.V.length); p.V.push(m); side.push(0); }
+    if (!cut.has(k)) { const A = p.V[a], B = p.V[b], t = (c - A[axis]) / (B[axis] - A[axis]), m = [0, 1, 2].map(i => i === axis ? c : lerp(A[i], B[i], t)); cut.set(k, p.V.length); p.V.push(m); side.push(0);
+      if (p.k) { const K = i => typeof p.k[i] === 'number' ? [p.k[i], p.k[i], p.k[i]] : p.k[i], u = K(a), w = K(b); p.k.push(u.map((x, i) => lerp(x, w[i], t))); }
+      if (p.nrm) p.nrm.push(norm(p.nrm[a].map((x, i) => lerp(x, p.nrm[b][i], t)))); }
     return cut.get(k);
   };
   for (const f of p.F) {
@@ -557,6 +564,7 @@ function slice(p, axis, c) {
 
 /* Face-weighted normals: big flat faces keep their own direction, bevels blend between them. */
 function cornerNormals(p) {
+  if (p.nrm) return p.F.map(f => f.v.map(v => p.nrm[v]));
   const n = p.F.map(f => newell(p.V, f.v)), a = n.map(len), u = n.map(norm), at = p.V.map(() => []);
   p.F.forEach((f, i) => f.v.forEach(v => at[v].push(i)));
   const c = cos(min(p.smooth, 179.9) * RAD) - 1e-4;
@@ -624,6 +632,7 @@ function build(def, state) {
     if (bent) {
       if (M) p.V = p.V.map(v => apply(M, v));
       if (curved) for (let i = 1; i < slices; i++) slice(p, 1, Y0 + H * i / slices);
+      if (p.nrm) p.nrm = p.nrm.map((n, i) => norm(sub(deform(add(p.V[i], mul(n, H * 1e-3))), deform(p.V[i]))));
       p.V = p.V.map(deform);
       if (M) p.V = p.V.map(v => invApply(M, v));
     }
@@ -637,7 +646,8 @@ function build(def, state) {
       const c = v.map(q => {
         const w = world[q], t = clamp((w[1] - Y0) / H, 0, 1);
         for (let a = 0; a < 3; a++) { lo[a] = min(lo[a], w[a]); hi[a] = max(hi[a], w[a]); }
-        return [0, 1, 2].map(a => clamp(base[a] * k * lerp(1, lerp(bot[a], top[a], Math.pow(t, 0.7)), g.grad), 0, 1));
+        const s = p.k ? p.k[q] : 1;
+        return [0, 1, 2].map(a => clamp(base[a] * k * (s[a] == null ? s : s[a]) * lerp(1, lerp(bot[a], top[a], Math.pow(t, 0.7)), g.grad), 0, 1));
       });
       nodes[p.node].faces.push({ p: v.map(q => p.V[q]), n: N[i], c, s: f.s, g: pi });
     });
@@ -738,6 +748,6 @@ function indexed(faces, withColor) {
   return { pos, nor, col, idx };
 }
 
-Object.assign(PS, { Builder, cullHidden, slice, Rng, build, compile, indexed, triangulate, xform, apply, norm, dot, cross, sub, add, mul, len, lerp, clamp, inset, chamfer, toLin, toSrgb, hexLin, collision, TAU, RAD });
+Object.assign(PS, { Builder, clipSolid, newell, cullHidden, slice, Rng, build, compile, indexed, triangulate, xform, apply, norm, dot, cross, sub, add, mul, len, lerp, clamp, inset, chamfer, toLin, toSrgb, hexLin, collision, TAU, RAD });
 if (typeof module !== 'undefined') module.exports = PS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

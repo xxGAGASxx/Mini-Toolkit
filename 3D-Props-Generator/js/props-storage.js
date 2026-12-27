@@ -1,4 +1,4 @@
-/* Containers and packaging: crate, barrel, drum, container, cardboard box, chest, case, pallet, cable spool */
+/* Containers and packaging: crate, barrel, drum, container, cardboard box, case, pallet, cable spool */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp, chamfer } = PS;
@@ -309,62 +309,6 @@ prop({
       return [0, 1, 2].map(i => m[i] * u[0] + m[4 + i] * u[1] + m[8 + i] * u[2]);
     });
     PS.drop(b);
-  }
-});
-
-prop({
-  id: 'chest', name: 'Treasure chest', cat: 'Furniture',
-  params: [
-    R('w', 'Width', 0.5, 1.8, 0.05, 1, 'm'), R('h', 'Body height', 0.25, 0.9, 0.05, 0.42, 'm'), R('d', 'Depth', 0.35, 1.1, 0.05, 0.62, 'm'),
-    R('open', 'Lid open', 0, 115, 5, 0, '°'), R('arch', 'Lid arch', 0.2, 1, 0.05, 0.75), R('bands', 'Metal bands', 2, 5, 1, 3),
-    T('gold', 'Gold inside', true), T('handles', 'Side handles', true)
-  ],
-  colors: { wood: ['Planks', '#a65f2e', 0.8], woodDark: ['Gaps and grain', '#472512', 0.95], metal: ['Bands', '#e0a93b', 0.35, 0.85], lock: ['Lock', '#f4d37a', 0.35, 0.8], ink: ['Keyhole', '#1f1a18', 0.9], gold: ['Gold', '#ffc933', 0.3, 0.7] },
-  make(b, p) {
-    const { w, h, d } = p, t = 0.045, n = max(2, round(h / 0.14)), ph = h / n, open = p.open > 0, bw = min(0.09, w / p.bands * 0.35);
-    for (const s of [0, 1]) b.group([0, 0, 0], [0, s * 180, 0], () => { for (let i = 0; i < n; i++) b.plank(w - 0.01, ph * 0.97, t, { at: [0, ph * (i + 0.5), d / 2 - t / 2], both: open }); });
-    for (const s of [1, -1]) b.group([0, 0, 0], [0, s * 90, 0], () => { for (let i = 0; i < n; i++) b.plank(d - t * 2 + 0.01, ph * 0.97, t, { at: [0, ph * (i + 0.5), w / 2 - t / 2 - 0.008], both: open }); });
-    if (!open) b.box(w - t, h - 0.02, d - t, { at: [0, h / 2, 0], mat: 'woodDark', bev: 0 }); else b.box(w - t, 0.03, d - t, { at: [0, 0.03, 0], mat: 'woodDark', bev: 0 });
-    const xs = Array.from({ length: p.bands }, (_, i) => lerp(-w / 2 + bw / 2 - 0.012, w / 2 - bw / 2 + 0.012, i / (p.bands - 1))), e = 0.016;
-    for (const x of xs) {
-      for (const s of [1, -1]) b.box(bw, h + 0.012, 0.03, { at: [x, h / 2 + 0.002, s * (d / 2 + e - 0.015)], mat: 'metal', bev: 0.007 });
-      for (const y of [0.16, 0.84]) b.stud(bw * 0.17, [x, h * y, d / 2 + e], 'z', { mat: 'lock' });
-    }
-    for (const s of [1, -1]) for (const z of [1, -1]) b.box(0.03, h + 0.012, bw, { at: [s * (w / 2 + e - 0.015), h / 2 + 0.002, z * (d / 2 - bw / 2 + e)], mat: 'metal', bev: 0.007 });
-    const D = d / 2, H = D * p.arch, m = [4, 7, 10][b.detail];
-    b.moving('Lid', [0, h + 0.006, -D], [-p.open, 0, 0], () => {
-      const at = a => [D - cos(a) * (D + 0.002), sin(a) * H]; // z, y from the hinge
-      for (let i = 0; i < m; i++) {
-        const a0 = PI * i / m, a1 = PI * (i + 1) / m, P = at(a0), Q = at(a1), z = (P[0] + Q[0]) / 2, y = (P[1] + Q[1]) / 2, L = Math.hypot(P[0] - Q[0], P[1] - Q[1]), g = Math.atan2(Q[1] - P[1], Q[0] - P[0]);
-        const N = [-sin(g), cos(g)]; // outward (z,y)
-        b.plank(w - 0.01, L * 1.06, t, { at: [0, y - N[1] * t / 2, z - N[0] * t / 2], rot: [-90 - g * 180 / PI, 0, 0], both: open });
-      }
-      const arc = (off, k) => { const o = [], c = m * 2; for (let i = 0; i <= c; i++) { const a = PI * i / c; o.push([-cos(a) * (D + off), sin(a) * (H + off)]); } return o; };
-      const band = (x, bw2) => { // curved strip over the lid
-        const A = arc(e, 0), V = [], F = []; const X = bw2 / 2, bv = min(0.007 * b.soft, X * 0.3);
-        A.forEach(([z, y], i) => { const k = 1 - bv / (D + e), z2 = z * k, y2 = y * k; V.push([x - X, y2, z2 + D], [x - X + bv, y, z + D], [x + X - bv, y, z + D], [x + X, y2, z2 + D], [x + X, y * 0.93, z * 0.93 + D], [x - X, y * 0.93, z * 0.93 + D]); });
-        for (let i = 0; i < A.length - 1; i++) for (const [j, k, ed] of [[0, 1, 1], [1, 2, 0], [2, 3, 1], [3, 4, 0], [4, 5, 0], [5, 0, 0]]) F.push({ v: [i * 6 + j, (i + 1) * 6 + j, (i + 1) * 6 + k, i * 6 + k], e: ed });
-        b.push(V, F, { mat: 'metal', smooth: 50 });
-      };
-      for (const x of xs) band(x, bw);
-      for (const s of [1, -1]) { // end caps, outline in the z/y plane
-        b.extrude(arc(-t * 0.4).reverse(), t, { at: [s * (w / 2 - t / 2 - 0.008), 0, D], rot: [0, s * 90, 0], mat: 'wood', bev: 0.006, tint: s * 0.3 });
-      }
-      for (const s of [1, -1]) b.box(w + 0.01, 0.05, 0.03, { at: [0, 0.026, D + s * (D + e - 0.017)], mat: 'metal', bev: 0.007 });
-      b.box(w * 0.13, h * 0.3, 0.05, { at: [0, -h * 0.05, d + 0.035], mat: 'lock', bev: 0.014 });
-      b.stud(w * 0.018, [0, h * 0.055, d + 0.06], 'z', { mat: 'metal' });
-      b.decal([[0.007, 0.004], [0.012, 0.018], [0, 0.03], [-0.012, 0.018], [-0.007, 0.004], [-0.013, -0.03], [0.013, -0.03]].map(q => [q[0] * h * 2.4, q[1] * h * 2.4]), { at: [0, -h * 0.08, d + 0.0615], mat: 'ink' });
-    });
-    if (p.handles) for (const s of [1, -1]) b.group([s * (w / 2), h * 0.62, 0], [0, s * 90, 0], () => {
-      const a = []; for (let i = 0; i <= 6; i++) { const k = PI * i / 6; a.push([-cos(k) * d * 0.16, -sin(k) * h * 0.2, 0.03 + sin(k) * 0.012]); }
-      b.sweep(a, 0.014, b.seg(6, 4), { mat: 'metal' });
-      for (const x of [-1, 1]) b.box(0.05, 0.06, 0.045, { at: [x * d * 0.16, 0.004, 0.014], mat: 'metal', bev: 0.01 });
-    });
-    if (p.gold && open) {
-      const q = b.fork();
-      b.pillow(w - t * 2.4, h * 0.62, d - t * 2.4, 4 + b.detail, { at: [0, h * 0.62, 0], round: 0.3, mat: 'gold', fn: v => { v[1] += PS.noise(v[0] * 14, v[1] * 14, v[2] * 14, b.seed) * 0.03; } });
-      const c = [6, 16, 30][b.detail]; for (let i = 0; i < c; i++) { const x = q.sym(w / 2 - 0.13), z = q.sym(d / 2 - 0.13); b.cyl(0.036, 0.01, 8, { at: [x, h * 0.93 - (x * x / w / w + z * z / d / d) * h * 0.3, z], rot: [q.sym(38), q.range(0, 90), q.sym(38)], mat: 'gold', tint: q.sym(1), bev: 0.003 }); }
-    }
   }
 });
 

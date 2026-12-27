@@ -1,4 +1,4 @@
-/* Walls: stone, castle, house, concrete, sci-fi and scrap walls, iron, chain-link, woven and hedge fences,
+/* Walls: stone, castle, house, concrete, sci-fi and scrap walls, iron, chain-link and woven fences,
  * guardrail, gate, pillar. Straight pieces end exactly at their length, so copies line up side by side. */
 (function () {
 'use strict';
@@ -276,26 +276,6 @@ prop({
       }
       if (p.vines) for (let i = 0; i < [8, 16, 30][b.detail]; i++) { const s = q.range(0.05, 0.09), z = q.chance(0.7) ? 1 : -1; leaf(b, s, { at: [q.sym(l / 2 - 0.1), h * sqrt(q.next()) * 0.95, z * (sr + br * 1.7)], rot: [z * 25, z < 0 ? 180 : 0, q.sym(120)], mat: 'leaf', tint: q.sym(1), smooth: 20 }); }
     }, () => stake(h * 1.2, b.fork()));
-  }
-});
-
-prop({
-  id: 'hedge', name: 'Hedge', cat: 'Walls', style: { wonk: 0.6, tint: 0.8, grad: 0.6 },
-  params: [R('l', 'Length', 0.6, 10, 0.1, 2, 'm'), R('h', 'Height', 0.4, 2.6, 0.1, 1.1, 'm'), R('d', 'Thickness', 0.3, 1.2, 0.05, 0.55, 'm'), ...PS.PLAN, R('lumpy', 'Lumpiness', 0, 1, 0.05, 0.5), R('leaves', 'Leaves', 0, 2, 0.1, 1), R('flowers', 'Flowers', 0, 20, 1, 7), T('box', 'Planter', false)],
-  colors: { bush: ['Hedge', '#5f8f3a', 0.95], leaf: ['Leaves', '#7fb04a', 0.9], flower: ['Flowers', '#f4708f', 0.8], heart: ['Flower centers', '#ffd84f', 0.8], wood: ['Planter', '#b07a45', 0.9], woodDark: ['Grain', '#55341b', 0.95], soil: ['Soil', '#5a3d28', 1] },
-  make(b, p) {
-    const { l, d } = p, y0 = p.box ? 0.3 : 0, h = p.h - y0 * 0.4, bush = (w, K) => {
-      const q = b.fork(70 + K), sd = b.seed + K * 17, nx = max(2, round(w / d * (2 + b.detail))), ny = max(2, round(h / d * (2 + b.detail))), nz = 2 + b.detail, V = [], F = [], key = new Map(), am = p.lumpy * 0.13 * min(1, d * 1.6), surf = [];
-      const put = (x, y, z) => { const id = [x, y, z].map(v => round(v * 1e4)).join(); if (key.has(id)) return key.get(id); let X = x * w / 2, Y = (y + 1) / 2 * h, Z = z * d / 2; const ex = abs(z), ey = max(0, y), k = 1 - 0.16 * ex ** 6 * ey ** 6; Z *= k; Y -= h * 0.05 * ex ** 6 * ey ** 6; const e = abs(x) > 0.999 ? 0 : 1, N = PS.noise(X * 3.4 + 7, Y * 3.4, Z * 3.4, sd) * am; Z += (y > -0.999 ? e : 0) * (z ? Math.sign(z) * abs(z) ** 3 * N : 0); if (y > 0) Y += N * y ** 3 * e; X = clamp(X, -w / 2, w / 2); key.set(id, V.length); V.push([X, y <= -0.999 ? 0 : Y, Z]); return V.length - 1; };
-      const face = (f, nu, nv, flip) => { for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const c = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]].map(([u, v]) => put(...f(u / nu * 2 - 1, v / nv * 2 - 1))); const v = flip ? c.reverse() : c; F.push({ v }); surf.push(v); } };
-      face((u, v) => [u, v, 1], nx, ny); face((u, v) => [u, v, -1], nx, ny, 1); face((u, v) => [u, 1, -v], nx, nz); face((u, v) => [1, v, -u], nz, ny); face((u, v) => [-1, v, u], nz, ny); F.push({ v: [put(-1, -1, -1), put(1, -1, -1), put(1, -1, 1), put(-1, -1, 1)] });
-      b.push(V, F, { at: [0, y0, 0], mat: 'bush', smooth: 180 });
-      const spot = () => { const v = surf[Math.floor(q.next() * (nx * ny * 2 + nx * nz))], a = q.next(), c = q.next(), L = (u, w2, t) => [0, 1, 2].map(i => lerp(V[u][i], V[w2][i], t)), P0 = L(v[0], v[1], a), P1 = L(v[3], v[2], a), P = [0, 1, 2].map(i => lerp(P0[i], P1[i], c)), N = PS.norm(PS.cross(PS.sub(V[v[1]], V[v[0]]), PS.sub(V[v[3]], V[v[0]]))); return [[P[0], P[1] + y0, P[2]], [Math.acos(clamp(N[1], -1, 1)) * 180 / PI, Math.atan2(N[0], N[2]) * 180 / PI, 0]]; }; // local y points out of the hedge
-      const n = round((w * h * 2 + w * d) * 26 * p.leaves * [0.4, 1, 1.8][b.detail]); for (let i = 0; i < n; i++) { const [P, rot] = spot(), s = q.range(0.06, 0.11); if (abs(P[0]) > w / 2 - 0.05) continue; b.group(P, rot, () => b.group([0, -0.006, 0], [0, q.range(0, 360), 0], () => leaf(b, s * 0.9, { rot: [68, 0, 0], mat: 'leaf', tint: q.sym(1), smooth: 20 }))); }
-      for (let i = 0; i < p.flowers; i++) { const [P, rot] = spot(), s = q.range(0.035, 0.055); if (abs(P[0]) > w / 2 - 0.06) continue; b.group(P, rot, () => { b.lathe([[s * 0.35, 0.005], [s * 1.25, 0.03], [s * 0.9, 0.042], [0, 0.026]], 10, { mat: 'flower', caps: 'bottom', smooth: 50, rFn: (t, y, R0, r, j) => R0 * (r && r < 3 && j % 2 ? 0.68 : 1), tint: q.sym(0.6) }); b.lathe([[s * 0.34, 0.024], [s * 0.26, 0.05], [0, 0.056]], 6, { mat: 'heart', caps: false }); }); }
-      if (p.box) { const B = 0.36, D = d + 0.1; b.box(w - 0.06, 0.05, D - 0.08, { at: [0, B - 0.05, 0], mat: 'soil', bev: 0 }); for (const s of [0, 180]) b.group([0, 0, 0], [0, s, 0], () => { for (let i = 0; i < 2; i++) b.plank(w, B / 2 * 0.96, 0.04, { at: [0, B / 2 * (i + 0.5), D / 2 - 0.02], both: true }); }); for (const s of [1, -1]) b.box(0.04, B, D - 0.08, { at: [s * (w / 2 - 0.022), B / 2, 0], mat: 'wood', bev: 0.008 }); for (const s of [1, -1]) for (const z of [1, -1]) b.box(0.08, B + 0.03, 0.05, { at: [s * (w / 2 - 0.04), (B + 0.03) / 2, z * (D / 2 + 0.016)], mat: 'wood', bev: 0.01, tint: -0.8 }); }
-    };
-    PS.run(b, p, l, (d + (p.box ? 0.12 : 0)) / 2 * 0.98, K => bush(l, K), () => bush(d + (p.box ? 0.1 : 0.02), 3));
   }
 });
 

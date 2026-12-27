@@ -5,6 +5,9 @@
  *   params  list built with R (range), T (toggle), S (select)
  *   colors  slot: [label, '#hex', roughness, metalness, glow]
  *   style   optional overrides of the default style sliders
+ *   looks   optional { paramId: { value: { colors: { slot: '#hex' }, params: { id: number } } } }: defaults that
+ *           change with the value of a select, such as the species of a tree
+ *   rev     optional number; raise it when a prop is redesigned, so that settings saved for the old one are dropped
  *   make(b, p)  adds parts to the Builder b using parameter values p
  */
 (function () {
@@ -83,6 +86,12 @@ PS.POSE = PS.S('pose', 'Pose', { up: 'Upright', lie: 'Lying' }, 'up');
 PS.pose = (b, p, fn) => { if (p.pose === 'lie') b.group([0, 0, 0], [-90, 0, 0], fn); else fn(); PS.drop(b); };
 PS.STYLE = { detail: 1, soft: 1, wonk: 0.5, wear: 0.35, taper: 0, bulge: 0, twist: 0, bend: 0, bendDir: 90, grad: 0.45, tint: 0.5, edge: 0.3, cull: true, chips: true, cracks: true };
 PS.prop = def => { PS.props.push(def); };
+/* Default colors and parameters of a prop, given the parameter values that decide its looks. */
+PS.defaults = (d, params) => {
+  const o = { params: Object.fromEntries(d.params.map(p => [p.id, p.def])), colors: Object.fromEntries(Object.entries(d.colors).map(([k, v]) => [k, v[1]])) };
+  for (const id in d.looks || {}) { const v = params ? params[id] : o.params[id], l = d.looks[id][v] || {}; Object.assign(o.colors, l.colors); Object.assign(o.params, l.params); o.params[id] = v; }
+  return o;
+};
 
 /* Smooth value noise in 3D, -1..1 */
 const h3 = (x, y, z, s) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647) ^ Math.imul(s | 0, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 2147483648 - 1; };
