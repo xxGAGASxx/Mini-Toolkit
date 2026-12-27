@@ -1,4 +1,4 @@
-/* Buildings: utility building, garage, warehouse, hangar, transformer station, water tower, unfinished building.
+/* Buildings: utility building, garage, warehouse, hangar, transformer station, water tower, unfinished building, transmission tower.
  * They are closed shells: doors and windows are shut and sit on solid walls, and there is nothing inside.
  * Front faces +z. Flat marks stand 8 mm or more off the wall, so they don't flicker when seen from far away. */
 (function () {
@@ -311,6 +311,124 @@ prop({
       const m = b.seg(16, 9), R0 = 1.15; b.group([x0 + 0.2, 0, -D * 0.22], null, () => loft(b, [1, 0.8, 0.5, 0.22, 0.05].map(k => Array.from({ length: m }, (_, i) => { const t = PI * 2 * i / m, u = k * (1 + PS.noise(sin(t) * 1.5, 1, cos(t) * 1.5, b.seed) * 0.22); return [sin(t) * R0 * u, 0.95 * pow(1 - k, 1.1), cos(t) * R0 * u]; })), { mat: 'sand', smooth: 60 })); b.group([x0 - 0.1, 0, D * 0.22 + 1.5], [0, -14, 0], () => { for (let i = 0; i < 5; i++) b.pillow(0.62, 0.17, 0.42, 2 + d, { at: [i > 2 ? (i - 3.5) * 0.66 : (i - 1) * 0.66, i > 2 ? 0.23 : 0.086, 0], rot: [0, q.sym(6), 0], round: 0.35, mat: 'cement', tint: q.sym(1) }); });
       if (type !== 'house') for (let i = 0; i < 7; i++) b.cyl(0.03, 3.4, d ? 5 : 3, { at: [x0 + 1.3 + (i % 4) * 0.07 + (i > 3 ? 0.035 : 0), 0.03 + (i > 3 ? 0.055 : 0), 0], rot: [90, q.sym(2), 0], mat: 'rust', bev: 0 }); }
     level0(b);
+  }
+});
+
+/* ---------- transmission tower ---------- */
+/* The arms point along x and the wires run along z. Copies set "tower spacing" apart along z join up wire to wire. */
+const bar = (b, a, c, r, mat) => b.sweep([a, c], r, 4, { mat, open: true });
+const between = (a, c, t) => a.map((v, i) => lerp(v, c[i], t));
+/* Lattice through a row of cross-sections, each a loop of corner points. skin(y) gives the color at a height. */
+const cage = (b, S, o) => {
+  const n = S[0].length, m = S.length - 1, tone = k => o.skin((S[k][0][1] + S[k + 1][0][1]) / 2), far = (p, q) => hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  for (let i = 0; i < n; i++) {
+    const z = (i + 1) % n;
+    for (let k = 0, j; k < m; k = j) {
+      for (j = k + 1; j < m && tone(j) === tone(k); j++);
+      const P = S.slice(k, j + 1).map(s => s[i]); // joints on a straight line are left out
+      b.sweep(P.filter((v, e) => !e || e === P.length - 1 || PS.dot(PS.norm(PS.sub(v, P[e - 1])), PS.norm(PS.sub(P[e + 1], v))) < 0.99999), o.leg, 4, { mat: tone(k) });
+    }
+    for (let k = 0; k < m; k++) {
+      const a0 = S[k][i], c0 = S[k][z], a1 = S[k + 1][i], c1 = S[k + 1][z], w0 = far(a0, c0), w1 = far(a1, c1), s = tone(k), odd = (k + i) % 2;
+      if (max(w0, w1) < o.bar * 5) continue;
+      if (o.cross) {
+        bar(b, a0, c1, o.bar, s); bar(b, c0, a1, o.bar * 0.88, s);
+        if (b.detail && w0 > o.wide) { const t = w0 / (w0 + w1), c = between(a0, c1, t); bar(b, between(a0, a1, t), c, o.bar * 0.7, s); bar(b, between(c0, c1, t), c, o.bar * 0.7, s); } // big panels get a tie through the middle
+      } else if (odd) bar(b, a0, c1, o.bar, s); else bar(b, c0, a1, o.bar, s);
+      if (w1 > o.bar * 5) bar(b, a1, c1, o.bar, s); if (!k && o.sill) bar(b, a0, c0, o.bar, s);
+    }
+  }
+};
+/* Corner loops: a level square of half width x by z round (cx, y), and an upright rectangle at x. */
+const flatLoop = (cx, y, x, z) => [[cx + x, y, z], [cx + x, y, -z], [cx - x, y, -z], [cx - x, y, z]];
+const row = (n, fn) => Array.from({ length: n + 1 }, (_, i) => fn(i / n));
+/* String of insulator discs that hangs l down from the origin. */
+const discs = (b, l) => {
+  const n = [3, 7, 11][b.detail], r = l * 0.075, y0 = -l * 0.9, H = l * 0.76, k = H / n, P = [[r * 0.35, y0]]; for (let i = 0; i < n; i++) { const y = y0 + k * i; P.push([r, y + k * 0.22], [r * 0.9, y + k * 0.42], [r * 0.4, y + k * 0.8]); } P.push([r * 0.35, y0 + H]);
+  b.lathe(P, b.seg(9, 6), { mat: 'insul', smooth: 35 }); b.cyl(r * 0.26, l * 0.99, 5, { at: [0, -l / 2, 0], mat: 'fitting', bev: 0 });
+};
+const clampAt = (b, x, y, z, s) => b.box(s * 0.5, s * 0.6, s * 2.6, { at: [x, y, z], mat: 'fitting', bev: s * 0.1 });
+const beacon = (b, x, y, z, r) => b.group([x, y, z], null, () => { b.cyl(r, r * 0.8, b.seg(10, 6), { at: [0, r * 0.4, 0], mat: 'fitting', bev: r * 0.1 }); ball(b, r * 0.82, { at: [0, r * 0.8, 0], from: 0, ry: 1.35, rings: 2 + b.detail, seg: 10, mat: 'light' }); });
+/* Arm levels: height, reach and wires on each side, as parts of the tower's height. */
+const LEVELS = { 1: [[0.74, 0.27, 3]], 2: [[0.63, 0.25, 2], [0.79, 0.15, 1]], 3: [[0.56, 0.16, 1], [0.69, 0.2, 1], [0.82, 0.145, 1]] };
+
+/* Each kind builds its body and returns { hang: [[x, y, half depth]], peaks: [[x, y]], tips: [[x, y]] }. */
+const PYLON = {
+  lattice(b, p, t) {
+    const { h, leg, br, skin } = t, A = LEVELS[p.arms], deep = 0.045 * h, yw = A[0][0] * h, yt = A[A.length - 1][0] * h + deep, e = leg * 0.46, K = [[0, 0.085 * h * p.w], [yw, 0.026 * h], [yt, 0.018 * h], [h, 0.05]], hw = y => { const i = K.findIndex(k => k[0] >= y - 1e-6), q = K[max(i, 1)], a = K[max(i, 1) - 1]; return lerp(a[1], q[1], clamp((y - a[0]) / (q[0] - a[0]), 0, 1)); };
+    const keys = A.flatMap(v => [v[0] * h, v[0] * h + deep]), out = { hang: [], peaks: [[0, h]], tips: [] };
+    cage(b, t.heights(0.12, h, keys, y => max(0.03 * h, hw(y) * 2.1)).map(y => flatLoop(0, y, hw(y), hw(y))), { leg, bar: br, cross: true, wide: 0.09 * h, skin });
+    for (const [f, reach, n] of A) { const y = f * h, X = max(reach * h * p.reach, hw(y) + 0.05 * h), a = hw(y), c = hw(y + deep), m = max(2, round((X - a) / h / [0.075, 0.05, 0.035][b.detail]));
+      for (const s of [1, -1]) {
+        cage(b, row(m, u => { const x0 = s * lerp(a, X, u), x1 = s * lerp(c, X, u), z0 = lerp(a, e, u), z1 = lerp(c, e, u), y1 = lerp(y + deep, y + e * 2, u); return [[x0, y, z0], [x0, y, -z0], [x1, y1, -z1], [x1, y1, z1]]; }), { leg: leg * 0.62, bar: br * 0.72, skin });
+        for (let i = 0; i < n; i++) { const x = X - i * (X - a) / n, z = lerp(a, e, (x - a) / (X - a)); if (i) bar(b, [s * x, y, z], [s * x, y, -z], br, skin(y)); out.hang.push([s * x, y, z]); } b.box(0.012 * h, leg * 1.6, leg * 1.6, { at: [s * X, y + e, 0], mat: 'fitting', bev: 0.02 }); out.tips.push([s * X, y + leg * 1.2]);
+      } }
+    t.feet([[1, 1], [1, -1], [-1, 1], [-1, -1]].map(v => [v[0] * hw(0), v[1] * hw(0)])); t.hw = hw; return out;
+  },
+  fork(b, p, t) {
+    const { h, leg, br, skin } = t, B = 0.085 * h * p.w, g = 0.027 * h, yw = 0.5 * h, yb = 0.8 * h, yc = yb + 0.045 * h, x0 = 0.085 * h, x1 = 0.125 * h, X = max(0.25 * h * p.reach, x1 + 0.04 * h), tip = leg * 0.46, hw = y => lerp(B, g, clamp(y / yw, 0, 1)), O = { leg, bar: br, cross: true, wide: 0.09 * h, skin };
+    cage(b, t.heights(0.12, yw, [], y => hw(y) * 2.1).map(y => flatLoop(0, y, hw(y), hw(y))), O);
+    const box = (a, c, y, z) => [[a, y, z], [a, y, -z], [c, y, -z], [c, y, z]], N = [4, 6, 8][b.detail];
+    for (const s of [1, -1]) {
+      cage(b, t.heights(yw, yb, [], () => 0.3 * h / N).map(y => { const u = (y - yw) / (yb - yw); return box(s * lerp(0.03, x0, u), s * lerp(g, x1, pow(u, 0.85)), y, g); }), { leg: leg * 0.8, bar: br * 0.8, skin }); // fork
+      cage(b, row(2, u => { const y = lerp(yc, h, u); return box(s * lerp(x0, x1 + 0.012 * h, u), s * lerp(x1, x1 + 0.018 * h, u), y, lerp(g, 0.05, u)); }), { leg: leg * 0.62, bar: br * 0.7, skin }); // peak
+      cage(b, row(max(2, round((X - x1) / h / 0.045)), u => { const x = s * lerp(x1, X, u), z = lerp(g, tip, u); return [[x, yb, z], [x, yb, -z], [x, lerp(yc, yb + tip * 2, u), -z], [x, lerp(yc, yb + tip * 2, u), z]]; }), { leg: leg * 0.62, bar: br * 0.72, skin }); b.box(0.012 * h, leg * 1.6, leg * 1.6, { at: [s * X, yb + tip, 0], mat: 'fitting', bev: 0.02 });
+    }
+    cage(b, row(2 * [2, 3, 4][b.detail], u => { const x = lerp(-x1, x1, u); return [[x, yb, g], [x, yb, -g], [x, yc, -g], [x, yc, g]]; }), { leg: leg * 0.7, bar: br * 0.8, sill: true, skin }); // bridge
+    t.feet([[1, 1], [1, -1], [-1, 1], [-1, -1]].map(v => [v[0] * B, v[1] * B])); t.hw = hw; const e = x1 + 0.015 * h; return { hang: [[-X, yb, tip], [0, yb, g], [X, yb, tip]], peaks: [[-e, h], [e, h]], tips: [[-X, yb + leg * 1.2], [X, yb + leg * 1.2]] };
+  },
+  pole(b, p, t) {
+    const { h, skin } = t, n = b.seg(12, 8), r0 = 0.021 * h * p.w, rad = y => lerp(r0, 0.0075 * h, y / h), out = { hang: [], peaks: [[0, h]], tips: [] }, y0 = 0.36;
+    b.cyl(r0 * 2.1, y0, b.seg(18, 10), { at: [0, y0 / 2, 0], mat: 'concrete', bev: 0.05 }); b.cyl(r0 * 1.6, 0.09, b.seg(18, 10), { at: [0, y0 + 0.045, 0], mat: 'fitting', bev: 0.015 }); const m = [0, 10, 14][b.detail]; for (let i = 0; i < m; i++) { const a = PI * 2 * i / m; b.stud(0.045, [sin(a) * r0 * 1.34, y0 + 0.09, cos(a) * r0 * 1.34], 'y', { mat: 'bolt' }); }
+    const E = t.heights(y0 + 0.05, h, [], () => h / 3); b.lathe(E.map(y => [rad(y), y]), n, { smooth: 40, slot: i => skin((E[i] + E[min(i + 1, E.length - 1)]) / 2), capMat: 'fitting' }); for (const f of [1 / 3, 2 / 3]) b.cyl(rad(f * h) * 1.16, 0.012 * h, n, { at: [0, f * h, 0], mat: skin(f * h), bev: 0.02 });
+    for (const [f, reach, k] of LEVELS[p.arms]) { const y = f * h, X = max(reach * h * p.reach, 0.06 * h), up = u => y + 0.03 * h * sin(u * PI / 2); for (const s of [1, -1]) { b.sweep(row(2 + b.detail * 2, u => [s * u * X, up(u), 0]), u => lerp(0.0095, 0.004, u) * h, b.seg(8, 5), { mat: skin(y) }); for (let i = 0; i < k; i++) { const x = X * (1 - i / k) - (i ? 0 : 0.008 * h), e = up(x / X) - lerp(0.0095, 0.004, x / X) * h; b.box(0.14, 0.16, 0.2, { at: [s * x, e, 0], mat: 'fitting', bev: 0.02 }); out.hang.push([s * x, e - 0.06, 0.06]); } out.tips.push([s * X * 0.98, up(1) + 0.004 * h]); } b.cyl(rad(y) * 1.3, 0.035 * h, n, { at: [0, y, 0], mat: skin(y), bev: 0.02 }); }
+    t.hw = rad; return out;
+  },
+  wood(b, p, t) {
+    const { h, q } = t, X = 0.26 * h * p.reach, x0 = X * 0.52 * min(p.w, 1.3), r = 0.0105 * h, y = 0.86 * h, T = 0.007 * h, H = 0.019 * h, out = { hang: [[-X, y - H / 2, 0.06], [0, y - H / 2, 0.06], [X, y - H / 2, 0.06]], peaks: [], tips: [] };
+    for (const s of [1, -1]) { const n = b.seg(11, 7), a = q.next() * 9, lean = q.sym(0.004 * h) * b.wonk, at = v => s * x0 + lean * sin(v * PI); b.lathe(row(6, u => [r * lerp(1.2, 0.8, u), u * h]), n, { at: [s * x0, 0, 0], mat: 'wood', smooth: 60, tint: q.sym(1), rFn: (g, v, k) => k * (1 + 0.05 * sin(g * 3 + a + v)) }); b.cyl(r * 0.95, 0.012 * h, n, { at: [s * x0, h, 0], mat: 'fitting', r2: r * 0.5, bev: 0 }); b.cyl(r * 2, 0.24, b.seg(14, 8), { at: [s * x0, 0.12, 0], mat: 'concrete', bev: 0.03 }); out.peaks.push([s * x0, h + 0.006 * h]);
+      for (const e of [0.3, 0.55]) b.cyl(r * lerp(1.2, 0.8, e) * 1.08, 0.006 * h, n, { at: [s * x0, e * h, 0], mat: 'fitting', bev: 0 });
+      if (b.detail) for (let i = 0; i < 5; i++) { const g = q.sym(0.5), v = q.range(0.08, 0.8) * h, l = h * q.range(0.015, 0.035); b.group([s * x0, v, 0], [0, g * 90 + (i % 2 ? 0 : s * 60), 0], () => b.crack([[-0.012, -l], [0.02, 0], [-0.004, l], [-0.025, l * 0.2]], { at: [0, 0, r * lerp(1.2, 0.8, v / h) * 1.05 + 0.006], mat: 'grain' })); }
+      for (const z of [1, -1]) { const c = [s * (x0 + 0.075 * h), y, z * (r + T)], d = [s * x0, y - 0.075 * h, z * (r + T * 0.4)]; if (c[0] * s < X) b.sweep([d, c], T * 0.75, 4, { mat: 'wood', tint: -1 }); b.sweep([[s * x0, y - 0.075 * h, z * (r + T * 0.4)], [s * (x0 - 0.075 * h), y, z * (r + T)]], T * 0.75, 4, { mat: 'wood', tint: -1 }); } }
+    for (const z of [1, -1]) b.box(X * 2 + 0.03 * h, H, T, { at: [0, y, z * (r + T / 2)], mat: 'wood', tint: z, bev: T * 0.2 }); // double crossarm with the wires hung in between
+    for (const x of [-X, 0, X]) b.box(T * 1.4, H * 0.7, r * 2, { at: [x, y - H * 0.2, 0], mat: 'fitting', bev: 0 }); for (const s of [1, -1]) for (const z of [1, -1]) b.stud(0.0035 * h, [s * x0, y, z * (r + T)], z > 0 ? 'z' : '-z', { mat: 'bolt' });
+    for (const s of [1, -1]) b.sweep([[-s * x0, 0.44 * h, s * (r + T * 0.5)], [s * x0, 0.74 * h, s * (r + T * 0.5)]], T * 0.85, 4, { mat: 'wood', tint: s }); b.cyl(T * 0.8, (r + T) * 2, 7, { at: [0, 0.59 * h, 0], rot: [90, 0, 0], mat: 'bolt', bev: 0 });
+    t.hw = () => r * 1.2; t.px = x0; return out;
+  }
+};
+prop({
+  id: 'pylon', name: 'Transmission tower', cat: 'Buildings', style: { wonk: 0.2, wear: 0, grad: 0.3, edge: 0.3, tint: 0.5 },
+  params: [S('type', 'Type', { lattice: 'Steel lattice', fork: 'Steel lattice, Y-shaped', pole: 'Steel pole', wood: 'Wooden poles' }, 'lattice'), R('h', 'Height', 10, 60, 1, 30, 'm'), R('w', 'Base width', 0.6, 1.5, 0.05, 1, '×'), when(R('arms', 'Arm levels', 1, 3, 1, 3), p => p.type === 'lattice' || p.type === 'pole'), R('reach', 'Arm length', 0.7, 1.5, 0.05, 1, '×'),
+    S('string', 'Insulators', { hang: 'Hanging', vee: 'V-shaped', pull: 'Horizontal' }, 'hang'), T('wires', 'Wires', false), when(R('span', 'Tower spacing', 20, 150, 5, 60, 'm'), p => p.wires), when(R('sag', 'Wire sag', 1, 8, 0.5, 3, '%'), p => p.wires), when(T('balls', 'Marker balls', true), p => p.wires),
+    when(T('stripes', 'Red and white', false), p => p.type !== 'wood'), T('lights', 'Warning lights', false), when(T('guard', 'Climbing guard', true), p => p.type !== 'wood'), S('mark', 'Sign', { bolt: 'High voltage', warning: 'Warning', none: 'None' }, 'bolt')],
+  colors: { steel: ['Steel', '#a3aeb3', 0.6, 0.3], red: ['Red paint', '#d8432f', 0.55, 0.1], white: ['White paint', '#f1efe8', 0.55, 0.1], wood: ['Wood', '#8a6243', 0.9], grain: ['Wood cracks', '#4a3222', 0.95], concrete: ['Concrete', '#b9b5aa', 0.95], insul: ['Insulators', '#8c4a34', 0.2], fitting: ['Fittings', '#5c686f', 0.45, 0.6], bolt: ['Bolts', '#c3cbcf', 0.35, 0.8], wire: ['Wires', '#2c3236', 0.6, 0.3], ball: ['Marker balls', '#f07f2a', 0.5], light: ['Warning lights', '#ff4a38', 0.3, 0, 2], sign: ['Sign', '#ffd23a', 0.6], ink: ['Symbol', '#26221f', 0.8] },
+  make(b, p) {
+    const h = p.h, k = pow(h / 30, 0.75), li = 0.062 * h, pole = p.type === 'pole', wood = p.type === 'wood', BANDS = 7;
+    const t = { h, q: b.fork(), leg: 0.13 * k, br: 0.055 * k, skin: y => (!p.stripes || wood ? 'steel' : floor(clamp(y / h, 0, 0.999) * BANDS) % 2 ? 'white' : 'red'),
+      // joints from y0 to y1 through all keys, about step(y) apart, and on the edges of the paint bands
+      heights: (y0, y1, keys, step) => { const E = [y0, ...keys, y1]; if (p.stripes) for (let i = 1; i < BANDS; i++) { const y = h * i / BANDS; if (y > y0 && y < y1 && !E.some(e => abs(e - y) < 0.012 * h)) E.push(y); } E.sort((a, c) => a - c); const O = [y0]; for (let i = 1; i < E.length; i++) { const P = [E[i - 1]]; while (P[P.length - 1] < E[i] - 1e-6) P.push(P[P.length - 1] + step(P[P.length - 1]) * [1.5, 1, 1][b.detail]); const m = P.length - 1 > 1 && P[P.length - 1] - E[i] > (P[P.length - 1] - P[P.length - 2]) / 2 ? P.length - 2 : P.length - 1; for (let j = 1; j <= m; j++) O.push(E[i - 1] + (P[j] - E[i - 1]) * (E[i] - E[i - 1]) / (P[m] - E[i - 1])); } return O; },
+      feet: L => { for (const [x, z] of L) { const s = 0.9 * k; b.box(s * 1.5, 0.16 * k, s * 1.5, { at: [x, 0.08 * k, z], mat: 'concrete', bev: 0.03 * k }); b.box(s, 0.42 * k, s, { at: [x, 0.34 * k, z], top: [0.7, 0.7], mat: 'concrete', bev: 0.04 * k }); } } };
+    const { hang, peaks, tips } = PYLON[p.type](b, p, t), ends = [], c = 0.11 * k;
+    // insulators. ends: [x, y, z where the wire starts]
+    for (const [x, y, z] of hang) {
+      const near = min(...hang.filter(v => v[1] === y && v[0] !== x).map(v => abs(v[0] - x)), 9 * h), s = Math.sign(x);
+      if (p.string === 'pull') { const a = 80, zz = z + li * sin(a * PI / 180), yy = y - li * cos(a * PI / 180); for (const e of [1, -1]) { b.group([x, y - 0.02, e * z], [-e * a, 0, 0], () => discs(b, li)); clampAt(b, x, yy, e * zz, c); } b.sweep(row(4 + b.detail * 3, u => { const v = u * 2 - 1; return [x, yy - li * 0.62 * (1 - v * v), v * zz]; }), 0.03 * k, b.detail ? 5 : 3, { mat: 'wire' }); ends.push([x, yy, zz]); }
+      else if (p.string === 'vee') { const dx = min(li * 0.68, near * 0.42), dy = sqrt(li * li - dx * dx), a = atan2(dx, dy) * DEG, X = x - s * dx; for (const e of [1, -1]) b.group([X + e * dx, y, 0], [0, 0, -e * a], () => discs(b, li)); clampAt(b, X, y - dy, 0, c); ends.push([X, y - dy, 0]); }
+      else { b.group([x, y, 0], null, () => discs(b, li)); clampAt(b, x, y - li, 0, c); ends.push([x, y - li, 0]); }
+    }
+    for (const [x, y] of peaks) b.box(0.16 * k, 0.14 * k, 0.34 * k, { at: [x, y, 0], mat: 'fitting', bev: 0.02 * k });
+    if (p.wires) {
+      const sag = clamp(p.span * p.sag / 100, 0.1, max(0.3, min(...ends.map(v => v[1])) - 2.5)), n = [4, 8, 14][b.detail], r = 0.035 * k;
+      const line = (x, y, z0, s, r) => { const L = p.span - z0 * 2, half = e => row(n, u => [x, y - s * u * (2 - u), e * (z0 + u * L / 2)]); if (z0) for (const e of [1, -1]) b.sweep(e > 0 ? half(1) : half(-1).reverse(), r, b.detail ? 5 : 3, { mat: 'wire', up: [1, 0, 0] }); else b.sweep(half(-1).reverse().concat(half(1).slice(1)), r, b.detail ? 5 : 3, { mat: 'wire', up: [1, 0, 0] }); };
+      for (const [x, y, z] of ends) line(x, y - (z ? 0 : c * 0.2), z, sag, r); for (const [x, y] of peaks) { line(x, y, 0, sag * 0.8, r * 0.75); if (p.balls) for (const e of [1, -1]) for (const u of [0.3, 0.65]) ball(b, 0.3 * k, { at: [x, y - sag * 0.8 * u * (2 - u), e * u * p.span / 2], mat: 'ball' }); }
+    }
+    if (p.lights) { for (const [x, y] of peaks) beacon(b, x, y + 0.06 * k, 0, 0.17 * k); const far = max(...tips.map(v => v[0]), 0); for (const [x, y] of tips) if (abs(x) === far) beacon(b, x, y, 0, 0.14 * k); }
+    // climbing pegs, climbing guard and sign near the ground
+    const gy = clamp(0.13 * h, 2.6, 5), px = t.px || 0;
+    if (b.detail && !wood) { const n = floor((h * 0.93 - gy - 0.8) / (b.detail > 1 ? 0.5 : 0.8)); if (pole) for (let i = 0; i < n; i++) { const y = gy + 0.8 + (h * 0.93 - gy - 0.8) * i / n, s = i % 2 ? 1 : -1; b.group([0, y, 0], [0, s * 25, 0], () => b.box(0.035 * k, 0.035 * k, 0.2 * k, { at: [0, 0, -t.hw(y) - 0.09 * k], mat: 'fitting', bev: 0 })); } else { const top = p.type === 'fork' ? 0.49 * h : LEVELS[p.arms][0][0] * h, m = floor((top - gy - 0.8) / (b.detail > 1 ? 0.5 : 0.8)); for (let i = 0; i < m; i++) { const y = gy + 0.8 + (top - gy - 0.8) * i / m, w = t.hw(y); if (i % 2) b.box(0.24 * k, 0.03 * k, 0.03 * k, { at: [-w - 0.12 * k, y, -w], mat: 'fitting', bev: 0 }); else b.box(0.03 * k, 0.03 * k, 0.24 * k, { at: [-w, y, -w - 0.12 * k], mat: 'fitting', bev: 0 }); } } }
+    if (p.guard && !wood) { const w = t.hw(gy); for (let j = 0; j < 3; j++) { const o = (0.22 + j * 0.2) * k, y = gy + (j * 0.16 + 0.05) * k; if (pole) b.ring(w + o, 0.02 * k, b.seg(18, 10), 4, { at: [0, y, 0], mat: 'fitting' }); else { const L = flatLoop(0, y, w + o, w + o); for (let i = 0; i < 4; i++) bar(b, L[i], L[(i + 1) % 4], 0.02 * k, 'fitting'); } }
+      const m = pole ? 8 : 4; for (let i = 0; i < m; i++) { const a = PI * 2 * (i + 0.5) / m, f = pole ? 1 : sqrt(2), v = d => [sin(a) * d * f, cos(a) * d * f], A = v(w), Z = v(w + 0.68 * k); b.sweep([[A[0], gy - 0.12 * k, A[1]], [Z[0], gy + 0.42 * k, Z[1]]], 0.034 * k, 4, { mat: 'fitting' }); } if (b.detail && !pole) for (let i = 0; i < 4; i++) { const L0 = flatLoop(0, gy - 0.05 * k, w, w), L1 = flatLoop(0, gy + 0.42 * k, w + 0.68 * k, w + 0.68 * k), z = (i + 1) % 4, n = b.detail > 1 ? 7 : 4; bar(b, L0[i], L0[z], 0.03 * k, 'fitting'); for (let j = 1; j < n; j++) bar(b, between(L0[i], L0[z], j / n), between(L1[i], L1[z], j / n), 0.018 * k, 'fitting'); } }
+    if (p.mark !== 'none') { const y = clamp(0.075 * h, 1.7, 2.6), w = t.hw(y), s = 0.62 * clamp(k, 0.75, 1.3), x = wood ? px : pole ? 0 : w, z = (pole || wood ? w * 1.04 : w + t.leg) + 0.02; b.box(s * 1.5, s * 1.4, 0.03, { at: [x, y, z + 0.005], mat: 'white', bev: 0.006 }); sign(b, p.mark, x, y - s * 0.03, s, z + 0.02); }
   }
 });
 })();

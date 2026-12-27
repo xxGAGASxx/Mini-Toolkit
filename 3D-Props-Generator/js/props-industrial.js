@@ -1,6 +1,6 @@
 /* Industrial: pipeline, ventilation pipes, steel beams, conveyor, generator, vent fan, control panel, storage tank,
  * warehouse shelf, IBC tank, fuse box, trash bags, wheelbarrow, hand truck,
- * cement bags, gas tank, antenna, solar panel, air conditioner, lamp */
+ * cement bags, gas tank, antenna, solar panel, air conditioner, lamp, escalator */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp, ball, quad, circle, loft } = PS;
@@ -1210,4 +1210,92 @@ const FIXTURE = {
     make(b, p) { FIXTURE[p.type](b, p, p.size, b.fork()); if (p.type !== 'dome' && p.type !== 'bar' && !(p.type === 'flood' && p.mount === 'wall')) PS.drop(b); }
   });
 }
+
+/* ---------- escalator ---------- */
+/* Everything is drawn in the plane of travel: x runs from the lower floor to the upper one, y is up, and widths go along z.
+ * The steps follow a path: flat, curve, slope, curve, flat. x = 0 and x = L are the two comb plates. */
+const stairPath = (b, h, deg) => {
+  const a = deg * PI / 180, y0 = 0.027, yT = h - 0.01, H = yT - y0, R = min(1.2, H * 0.4 / (1 - cos(a))), dx = R * sin(a), dy = R * (1 - cos(a)), run = (H - dy * 2) / Math.tan(a), f = 0.8, L = f * 2 + dx * 2 + run, c = [3, 6, 10][b.detail], P = [[-1.1, y0]];
+  for (let i = 0; i <= c; i++) P.push([f + sin(a * i / c) * R, y0 + (1 - cos(a * i / c)) * R]); for (let i = c; i >= 0; i--) P.push([L - f - sin(a * i / c) * R, yT - (1 - cos(a * i / c)) * R]); P.push([L + 1.1, yT]);
+  const Y = x => { let i = 1; while (i < P.length - 1 && P[i][0] < x) i++; const p = P[i - 1], q = P[i]; return lerp(p[1], q[1], clamp((x - p[0]) / (q[0] - p[0]), 0, 1)); };
+  const X = y => { let i = 1; while (i < P.length - 1 && P[i][1] < y) i++; const p = P[i - 1], q = P[i]; return lerp(p[0], q[0], (y - p[1]) / (q[1] - p[1])); }; // where the slope reaches height y
+  // point at distance u along the path, counted from the lower comb plate
+  const at = u => { u += 1.1; for (let i = 1; ; i++) { const p = P[i - 1], q = P[i], l = hypot(q[0] - p[0], q[1] - p[1]); if (u <= l || i === P.length - 1) return [lerp(p[0], q[0], u / l), lerp(p[1], q[1], u / l)]; u -= l; } };
+  const cut = (x0, x1) => [[x0, Y(x0)]].concat(P.filter(p => p[0] > x0 + 1e-3 && p[0] < x1 - 1e-3), [[x1, Y(x1)]]);
+  // outline of the strip between lo and hi above the path, never below the ground
+  const band = (x0, x1, lo, hi) => { const B = cut(x0, x1), k = lo < 0 ? X(-lo) : -9, D = B.map(p => [p[0], max(0, p[1] + lo)]); if (k > x0 + 1e-3 && k < x1 - 1e-3) { D.push([k, 0]); D.sort((p, q) => p[0] - q[0]); } return D.filter((p, i) => !(i && i < D.length - 1 && D[i - 1][1] === 0 && p[1] === 0 && D[i + 1][1] === 0)).concat(B.reverse().map(p => [p[0], p[1] + hi]).filter((p, i, l) => !(i === l.length - 1 && p[1] < 1e-3))); };
+  return { L, Y, X, at, cut, band, y0, yT, a };
+};
+/* One step: its front edge is at the origin, d deep along x and w wide, hb is how far it goes down. The ribs are part of its surface.
+ * The hidden back, sides and bottom are only drawn when every step is its own object. */
+const escStep = (b, p, w, d, hb) => {
+  const e = p.lines ? 0.03 : 0.004, n = max(1, round(w / [0.4, 0.1, 0.05][b.detail])), Z = [-w / 2, -w / 2 + e], s = (w - e * 2) / (n + (n - 1) * 0.45), V = [], F = [], slot = [p.lines ? 'edge' : 'step'];
+  for (let i = 0; i < n; i++) { const z = Z[Z.length - 1]; Z.push(z + s); slot.push('step'); if (i < n - 1) { Z.push(z + s * 1.45); slot.push('groove'); } } Z.push(w / 2); slot.push(slot[0]);
+  const c = b.detail ? 0.007 : 0, Q = [[0, -hb], [0, -min(c, hb * 0.5)]].concat(c ? [[c, 0]] : [], [[0.034, 0], [d, 0]]), m = Q.length, id = (i, j) => i * Z.length + j;
+  for (const q of Q) for (const z of Z) V.push([q[0], q[1], z]);
+  for (let i = 0; i < m - 1; i++) for (let j = 0; j < Z.length - 1; j++) F.push({ v: [id(i, j), id(i, j + 1), id(i + 1, j + 1), id(i + 1, j)], s: p.lines && i && i < m - 2 ? 'edge' : slot[j], e: c && i === 1 ? 1 : 0 });
+  const l = Z.length - 1, k = V.length; if (p.split) { V.push([d, -hb, -w / 2], [d, -hb, w / 2]); const side = j => Q.map((_, i) => id(i, j));
+    F.push({ v: side(0).concat(k), s: 'groove' }, { v: side(l).concat(k + 1).reverse(), s: 'groove' }, { v: [k, id(m - 1, 0)].concat(Array.from({ length: l }, (_, j) => id(m - 1, j + 1)), k + 1), s: 'groove' }, { v: [k + 1].concat(Array.from({ length: l + 1 }, (_, j) => id(0, l - j)), k), s: 'groove' }); }
+  b.push(V, F, { mat: 'step', smooth: 30 });
+};
+/* Straight bar between two points of the x/y plane. */
+const strut = (b, p, q, t, z, mat) => b.box(hypot(q[0] - p[0], q[1] - p[1]), t, t, { at: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, z], rot: [0, 0, Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / PI], mat, bev: 0 });
+/* Lit disc facing +z: an arrow for the way in, a bar for no entry. */
+const entrySign = (b, r, go) => { b.cyl(r, 0.012, b.seg(18, 10), { rot: [90, 0, 0], mat: go ? 'go' : 'stop', bev: 0.002 }); b.decal(go ? [[-r * 0.17, -r * 0.6], [r * 0.17, -r * 0.6], [r * 0.17, 0], [r * 0.52, 0], [0, r * 0.66], [-r * 0.52, 0], [-r * 0.17, 0]] : [[-r * 0.62, -r * 0.17], [r * 0.62, -r * 0.17], [r * 0.62, r * 0.17], [-r * 0.62, r * 0.17]], { at: [0, 0, 0.0085], mat: 'ink' }); };
+
+prop({
+  id: 'escalator', name: 'Escalator', cat: 'Industrial', style: { wonk: 0, wear: 0, grad: 0.3, edge: 0.4 },
+  params: [R('h', 'Floor height', 1, 8, 0.1, 3, 'm'), R('slope', 'Slope', 25, 40, 1, 30, '°'), R('w', 'Step width', 0.6, 1.4, 0.05, 1, 'm'), R('lanes', 'Side by side', 1, 4, 1, 1), S('dir', 'Direction', { up: 'Up', down: 'Down', both: 'Up and down in turn', off: 'Stopped' }, 'up'), R('phase', 'Step position', 0, 1, 0.05, 0),
+    S('sides', 'Sides', { glass: 'Glass', panel: 'Metal panels', rails: 'Open rails' }, 'glass'), S('under', 'Underside', { clad: 'Covered', truss: 'Open truss', solid: 'Solid down to the floor' }, 'clad'), Object.assign(T('posts', 'Support posts', true), { when: p => p.under !== 'solid' }), T('lines', 'Yellow step edges', true), T('light', 'Light strips', true), T('split', 'Steps as separate objects', false)],
+  colors: { step: ['Steps', '#a3adb3', 0.4, 0.6], groove: ['Step grooves', '#4d565d', 0.7, 0.3], edge: ['Step edges and combs', '#f4c22b', 0.55], skirt: ['Inner skirt', '#5d6970', 0.4, 0.5], clad: ['Cladding', '#d3d8d6', 0.5, 0.2], trim: ['Metal trim', '#93a0a7', 0.3, 0.8], glass: ['Glass', '#a5d6de', 0.1], rail: ['Handrail', '#24292e', 0.6], plate: ['Floor plates', '#77838a', 0.45, 0.6], frame: ['Truss and posts', '#47545d', 0.55, 0.4], dark: ['Gaps', '#2c343a', 0.8], light: ['Light strips', '#c9f1ff', 0.3, 0, 1.6], go: ['Arrow sign', '#35c46a', 0.4, 0, 0.9], stop: ['No entry sign', '#e23b30', 0.4, 0, 0.9], ink: ['Sign symbol', '#ffffff', 0.6] },
+  make(b, p) {
+    const G = stairPath(b, p.h, p.slope), { L, Y, X, at, cut, band, y0, yT, a } = G, w = p.w, T0 = 0.14, zi = w / 2 + 0.005, zo = zi + T0, W = zo * 2, d = 0.4, Q = d * Math.tan(a) + 0.03, V = Q + 0.36, Lt = 1, xE = L + Lt, solid = p.under === 'solid', truss = p.under === 'truss', yU = solid ? 0 : max(0.02, yT - V), xg = X(V), xq = X(Q);
+    const hr = 0.94, lw = 0.2, mid = (hr + lw) / 2, r = (hr - lw) / 2, xa = -0.32, xb = L + 0.32, arc = [6, 10, 16][b.detail]; let num = 0;
+    // handrail loop, moved inward by o
+    const loop = o => { const O = [[xa + 0.3, y0 + 0.08 + o]]; for (let i = 0; i <= arc; i++) { const g = -PI / 2 - PI * i / arc; O.push([xa + cos(g) * (r - o), y0 + mid + sin(g) * (r - o)]); } for (const q of cut(xa, xb).slice(1, -1)) O.push([q[0], q[1] + hr - o]); for (let i = 0; i <= arc; i++) { const g = PI / 2 - PI * i / arc; O.push([xb + cos(g) * (r - o), yT + mid + sin(g) * (r - o)]); } O.push([xb - 0.3, yT + 0.08 + o]); return O; };
+    const lane = up => {
+      // steps
+      for (let i = -1; ; i++) {
+        const u = (i + p.phase) * d, q = at(u); if (u > L * 2 || q[0] > L - 0.01) break; if (q[0] + d < 0.03) continue;
+        const rise = max(q[1] - at(u - d)[1], at(u + d)[1] - q[1]), hb = min(q[1] - 0.003, rise + 0.02), job = () => escStep(b, p, w, d - 0.003, hb);
+        if (p.split) b.moving('Step' + (++num), [lane.z, q[1], (L / 2) - q[0]], null, () => b.group([0, 0, 0], [0, 90, 0], job)); else b.group([q[0], q[1], 0], null, job);
+      }
+      // body under the steps
+      const end = [[xE, yU], [xE, yT - 0.012], [L, yT - 0.012], [L, yT - Q]], back = cut(xq, L).slice(1, -1).reverse().map(q => [q[0], q[1] - Q]);
+      if (solid) b.extrude([[xq, 0]].concat(end.map((q, i) => (i ? q : [xE, 0])), back), W, { mat: 'clad', bev: 0.01, smooth: 30 });
+      else if (!truss) b.extrude([[xq, 0], [xg, 0]].concat(cut(xg, L).slice(1, -1).map(q => [q[0], max(0.02, q[1] - V)]), end, back), W, { mat: 'clad', bev: 0.01, smooth: 30 });
+      else {
+        const t = 0.07, z = zo - t / 2, S = X(V + 0.01), n = max(2, round((xE - S) / 0.8)), lo = x => max(0.02, Y(x) - V) + t / 2, hi = x => Y(x) - Q - t / 2;
+        b.extrude(band(xq + 0.02, L + 0.02, -Q - 0.02, -Q), W - 0.02, { mat: 'dark', bev: 0 }); b.box(Lt, Q - 0.01, W - 0.012, { at: [L + Lt / 2, yT - 0.012 - (Q - 0.01) / 2, 0], mat: 'frame', bev: 0.006 });
+        for (const s of [1, -1]) { for (const [l, h] of [[-Q - t, -Q], [-V, -V + t]]) b.group([0, 0, s * z], null, () => b.extrude(band(l < -Q - t - 0.01 ? S : xq + 0.02, xE, l, h), t, { mat: 'frame', bev: 0.006, smooth: 30 })); for (let i = 0; i <= n; i++) { const x = lerp(S + 0.12, xE - t / 2, i / n), x2 = lerp(S + 0.12, xE - t / 2, (i + 1) / n); strut(b, [x, lo(x)], [x, hi(x)], 0.045, s * z, 'frame'); if (i < n) strut(b, [x, lo(x)], [x2, hi(x2)], 0.036, s * z, 'frame'); } }
+        for (let i = 0; i <= n; i++) { const x = lerp(S + 0.12, xE - t / 2, i / n); b.box(0.05, 0.05, W - t * 2 + 0.01, { at: [x, lo(x), 0], mat: 'frame', bev: 0 }); }
+      }
+      // supports under the upper end, and along the slope of a long one
+      if (p.posts && !solid) { const N = [xE - 0.2], long = floor((L - 0.8 - xg) / 4.2); for (let i = 1; i <= long; i++) N.push(lerp(xg, xE - 0.2, i / (long + 1))); for (const x of N) { const y = Y(x - 0.06) - V; if (y < 0.15) continue; for (const s of [1, -1]) { const z = s * (zo - 0.1); b.box(0.12, y + 0.05, 0.12, { at: [x, (y + 0.05) / 2, z], mat: 'frame', bev: 0.012 }); b.box(0.24, 0.025, 0.19, { at: [x, 0.0125, z], mat: 'frame', bev: 0.005 }); for (const g of [1, -1]) b.stud(0.014, [x + g * 0.09, 0.025, z], 'y', { mat: 'trim' }); } if (y > 0.6) b.box(0.07, 0.07, W - 0.3, { at: [x, y * 0.82, 0], mat: 'frame', bev: 0.008 }); } }
+      // walls beside the steps
+      for (const s of [1, -1]) b.group([0, 0, s * (zi + T0 / 2)], null, () => {
+        const x0 = xa - 0.16, x1 = xb + 0.16, t = T0, put = (O, k, z, mat, bev) => b.group([0, 0, s * z], null, () => b.extrude(O, k, { mat, bev, smooth: 30 }));
+        put(band(x0, x1, -Q - 0.01, 0.088), t - 0.01, 0.011, 'clad', 0); put(band(x0 + 0.01, x1 - 0.01, -Q + 0.02, 0.085), 0.014, -t / 2 + 0.007, 'skirt', 0); put(band(x0 - 0.012, x1 + 0.012, 0.086, 0.11), t + 0.018, 0.004, 'trim', 0.006);
+        if (p.light) put(band(0.02, L - 0.02, 0.05, 0.068), 0.01, -t / 2 - 0.001, 'light', 0);
+        const pane = p.sides !== 'rails';
+        if (pane) { const O = loop(0.02), k = O.length; O[0] = [xa + 0.3, y0 + 0.1]; O[k - 1] = [xb - 0.3, yT + 0.1]; put(cut(xa + 0.3, xb - 0.3).slice(1, -1).map(q => [q[0], q[1] + 0.1]).concat(O.reverse()), p.sides === 'glass' ? 0.014 : 0.05, 0, p.sides === 'glass' ? 'glass' : 'clad', p.sides === 'glass' ? 0.002 : 0.008); }
+        else for (const v of [0.36, 0.63]) b.sweep(cut(xa - r * 0.75, xb + r * 0.75).map(q => [q[0], q[1] + v, 0]), 0.013, b.seg(7, 5), { mat: 'trim', up: [0, 1, 0] });
+        const m = max(2, round((xb - xa) / (pane ? 1.3 : 1))), th = p.sides === 'glass' ? 0.022 : p.sides === 'panel' ? 0.056 : 0.034; for (let i = 0; i <= m; i++) { if (pane && (i === 0 || i === m)) continue; const x = lerp(xa, xb, i / m), y = Y(x); b.box(pane ? 0.012 : 0.034, hr - 0.13, th, { at: [x, y + 0.1 + (hr - 0.13) / 2, 0], mat: p.sides === 'panel' ? 'dark' : 'trim', bev: 0 }); }
+        b.sweep(loop(0.026).map(q => [q[0], q[1], 0]), 0.017, b.detail ? 6 : 4, { mat: 'trim', up: [0, 1, 0], wide: 1.3 }); b.sweep(loop(0).map(q => [q[0], q[1], 0]), 0.021, b.seg(8, 5), { mat: 'rail', up: [0, 1, 0], wide: 1.9 });
+        // signs at both ends and an emergency button
+        for (const e of [0, 1]) { const x = e ? x1 : x0, y = e ? yT : y0, go = p.dir !== 'off' && up === !e; b.group([x, y, 0], [0, e ? 90 : -90, 0], () => { b.box(t * 0.92, 0.155, 0.05, { at: [0, 0.0775 - y0 + 0.002, 0.012], mat: 'trim', bev: 0.01 }); b.group([0, 0.055, 0.04], null, () => entrySign(b, 0.047, go)); }); }
+        if (b.detail && s > 0) for (const x of [xa + 0.05, xb - 0.05]) b.group([x, Y(x) + 0.055, -t / 2], [0, 180, 0], () => { b.cyl(0.026, 0.012, b.seg(12, 8), { rot: [90, 0, 0], mat: 'edge', bev: 0.002 }); b.cyl(0.016, 0.026, b.seg(10, 7), { rot: [90, 0, 0], mat: 'stop', bev: 0.004 }); });
+        // seams of the cladding
+        if (b.detail) { const n = max(2, round((xE - xg) / 1.5)), line = (x, y1, y2, z) => { if (y2 - y1 > 0.06) b.group([x, (y1 + y2) / 2, s * z], [0, s > 0 ? 0 : 180, 0], () => quad(b, 0.01, y2 - y1, { mat: 'dark' })); }; for (let i = 1; i < n; i++) { const x = lerp(xg, xE, i / n), y = Y(x), wall = x < x1 - 0.02; if (!truss) line(x, (solid ? 0 : max(0.02, y - V)) + 0.012, wall ? y - Q - 0.016 : yT - 0.03, t / 2 + 0.0015); if (wall) line(x, max(0, y - Q - 0.004), y + 0.08, t / 2 + 0.0075); } }
+      });
+      // floor plates with combs
+      for (const e of [0, 1]) b.group([e ? L : 0, e ? yT : y0, 0], [0, e ? 0 : 180, 0], () => {
+        const h = e ? 0.03 : y0 + 0.01, y = 0.01 - h / 2, o = 0.52; b.box(o - 0.07, h, w + 0.006, { at: [0.07 + (o - 0.07) / 2, y, 0], mat: 'plate', bev: 0.003 }); b.box(Lt - o - 0.004, h, W, { at: [(Lt + o + 0.004) / 2, y, 0], mat: 'plate', bev: 0.003 }); b.box(0.066, h, w + 0.006, { at: [0.035, y, 0], mat: 'edge', bev: 0.002 });
+        const n = [0, 14, 28][b.detail]; for (let i = 0; i < n; i++) { const z = w * ((i + 0.5) / n - 0.5), k = w / n * 0.27; b.push([[0.004, 0.008, z - k], [0.004, 0.008, z + k], [-0.045, 0.003, z + k * 0.6], [-0.045, 0.003, z - k * 0.6], [0.004, 0.001, z - k], [0.004, 0.001, z + k]], [{ v: [0, 3, 2, 1] }, { v: [2, 5, 1] }, { v: [0, 4, 3] }, { v: [3, 4, 5, 2] }], { mat: 'edge', smooth: 20 }); }
+        if (b.detail) { const m = b.detail > 1 ? 10 : 6; for (let i = 0; i < m; i++) for (const [x0, x1, ww] of [[0.1, o - 0.03, w - 0.08], [o + 0.034, Lt - 0.03, W - 0.08]]) b.box(x1 - x0, 0.005, ww / m * 0.34, { at: [(x0 + x1) / 2, 0.0115, ww * ((i + 0.5) / m - 0.5)], mat: 'trim', bev: 0 }); }
+      });
+    };
+    for (let i = 0; i < p.lanes; i++) { lane.z = (i - (p.lanes - 1) / 2) * (W + 0.03); b.group([lane.z, 0, L / 2], [0, 90, 0], () => lane(p.dir === 'both' ? i % 2 === 0 : p.dir !== 'down')); }
+  }
+});
 })();
