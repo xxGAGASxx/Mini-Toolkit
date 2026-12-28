@@ -748,6 +748,6 @@ function indexed(faces, withColor) {
   return { pos, nor, col, idx };
 }
 
-Object.assign(PS, { Builder, clipSolid, newell, cullHidden, slice, Rng, build, compile, indexed, triangulate, xform, apply, norm, dot, cross, sub, add, mul, len, lerp, clamp, inset, chamfer, toLin, toSrgb, hexLin, collision, TAU, RAD });
+Object.assign(PS, { Builder, matMul, invApply, cornerNormals, clipSolid, newell, cullHidden, slice, Rng, build, compile, indexed, triangulate, xform, apply, norm, dot, cross, sub, add, mul, len, lerp, clamp, inset, chamfer, toLin, toSrgb, hexLin, collision, TAU, RAD });
 if (typeof module !== 'undefined') module.exports = PS;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

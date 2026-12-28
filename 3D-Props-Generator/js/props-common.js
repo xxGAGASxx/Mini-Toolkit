@@ -14,7 +14,7 @@
 'use strict';
 const PS = globalThis.PS;
 PS.props = [];
-PS.cats = ['Industrial', 'Tools', 'Electronics', 'Furniture', 'Food', 'Nature', 'Walls', 'Doors', 'Buildings', 'Bridges'];
+PS.cats = ['Industrial', 'Tools', 'Electronics', 'Furniture', 'Food', 'Nature', 'Walls', 'Doors', 'Buildings', 'Bridges', 'Vehicles'];
 PS.R = (id, label, min, max, step, def, unit) => ({ id, label, type: 'range', min, max, step, def, unit: unit == null ? '' : unit });
 PS.T = (id, label, def) => ({ id, label, type: 'bool', def });
 PS.S = (id, label, opts, def) => ({ id, label, type: 'select', opts, def });

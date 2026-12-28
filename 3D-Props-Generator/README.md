@@ -17,6 +17,7 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/props-common.js` | Prop registry and shared shapes (stripes, symbols, planks of a disc) |
 | `js/props-*.js` | The prop generators. A prop's `cat` decides its library section; the sections are listed in `PS.cats` in `props-common.js` |
 | `js/nature-kit.js` | Pieces the Nature props are built from: weathered stone, bark, moss, leaves, blades (`PS.nature`) |
+| `js/vehicle-kit.js` | Pieces the Vehicles props are built from: body shell with wheel arches, windows and lettering that follow the body, wheels, lamps, truck frame (`PS.vehicle`) |
 | `js/export-glb.js` | glTF 2.0 binary writer |
 | `js/export-fbx.js` | FBX 7.4 binary writer |
 | `js/zip.js` | Zip writer for multi-file exports |
