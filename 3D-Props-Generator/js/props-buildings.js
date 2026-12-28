@@ -1,5 +1,5 @@
-/* Buildings: utility building, garage, warehouse, hangar, transformer station, water tower, unfinished building, transmission tower.
- * They are closed shells: doors and windows are shut and sit on solid walls, and there is nothing inside.
+/* Buildings: utility building, garage, warehouse, hangar, transformer station, water tower, watch tower, unfinished building, transmission tower.
+ * They are closed shells: doors and windows are shut and sit on solid walls, and there is nothing inside. Only the watch tower has a platform to stand on.
  * Front faces +z. Flat marks stand 8 mm or more off the wall, so they don't flicker when seen from far away. */
 (function () {
 'use strict';
@@ -238,8 +238,8 @@ prop({
 /* ---------- water tower ---------- */
 /* Rolls flat marks round a drum: whatever fn draws around x = 0 facing +z ends up on a drum of radius r with n facets. */
 const wrap = (b, r, n, y, fn) => { const from = b.parts.length; fn(); const step = 2 * r * sin(PI / n), a = 2 * PI / n; for (const x of b.parts.slice(from)) { for (let i = -n; i <= n; i++) PS.slice(x, 0, step * (i - 0.5)); x.convex = false; for (const v of x.V) { const t = v[0] / step + 0.5, i = floor(t), f = t - i, a0 = (i - 0.5) * a, a1 = a0 + a, R0 = r + v[2]; v[0] = R0 * lerp(sin(a0), sin(a1), f); v[2] = R0 * lerp(cos(a0), cos(a1), f); v[1] += y; } x.F = x.F.filter(f => { const A = x.V[f.v[0]]; let s = [0, 0, 0]; for (let i = 1; i < f.v.length - 1; i++) s = PS.add(s, PS.cross(PS.sub(x.V[f.v[i]], A), PS.sub(x.V[f.v[i + 1]], A))); return PS.len(s) > 1e-4; }); } };
-/* Trims slanted feet level with the ground. */
-const level0 = b => { for (const x of b.parts) for (const v of x.V) if (v[1] < 0) v[1] = 0; };
+/* Trims slanted feet level with the ground. Moving parts keep their own space. */
+const level0 = b => { for (const x of b.parts) if (!x.node) for (const v of x.V) if (v[1] < 0) v[1] = 0; };
 prop({
   id: 'watertower', name: 'Water tower', cat: 'Buildings', style: { wonk: 0.2, grad: 0.35, edge: 0.35, tint: 0.5 },
   params: [S('type', 'Type', { legs: 'Steel tank on legs', wood: 'Wooden tank', sphere: 'Ball on a column', column: 'Steel column', brick: 'Brick tower' }, 'legs'), R('h', 'Height', 8, 45, 0.5, 18, 'm'), R('r', 'Tank radius', 1, 7, 0.1, 3, 'm'), when(R('legs', 'Legs', 3, 8, 1, 6), p => p.type === 'legs' || p.type === 'wood'), when(R('splay', 'Leg spread', 0, 0.6, 0.05, 0.25), p => p.type === 'legs' || p.type === 'wood'), T('walk', 'Walkway', true), T('ladder', 'Ladder', true), when(R('num', 'Number', 0, 99, 1, 12), p => p.type === 'legs' || p.type === 'column' || p.type === 'wood'), when(T('stripe', 'Painted stripe', true), p => p.type !== 'wood' && p.type !== 'brick'), T('light', 'Warning light', true)],
@@ -265,6 +265,175 @@ prop({
       const ap = cos(PI / k), side2 = (i, R0, tilt, y, fn) => { const a = 360 * i / k; b.group([sin(a / DEG) * R0 * ap, y, cos(a / DEG) * R0 * ap], [0, a, 0], () => b.group([0, 0, 0], [tilt, 0, 0], fn)); }, lean = -atan2(sr * 0.1, y3 - 0.8) * DEG, Rs = y => lerp(sr * 1.1, sr, (y - 0.8) / (y3 - 0.8)); side2(0, sr * 1.22, 0, 0, () => { const dw = clamp(sr * 1.8 * sin(PI / k), 0.8, 1.1), dh = min(2.05, y3 - 0.6); b.box(dw + 0.4, dh + 0.36, 0.7, { at: [0, dh / 2 + 0.18, -0.35], mat: 'wall', bev: 0.02 }); b.box(dw + 0.6, 0.12, 0.95, { at: [0, dh + 0.4, -0.3], mat: 'trim', bev: 0.02 }); doorAt(b, 0, 0.12, dw, dh); }); const ww = min(0.8, 2 * r * sin(PI / k) * 0.45); for (let i = 0; i < k; i += 2) side2(i, r, 0, y2 + th * 0.5, () => windowAt(b, 0, 0, ww, th * 0.42, { nx: 1, ny: 2 })); const m = max(1, round((y3 - 3) / 3.2)); for (let j = 0; j < m; j++) { const y = 3.6 + (y3 - 4.4) * (j + 0.5) / m; for (const i of [0, k / 2]) side2(i, Rs(y), lean, y, () => windowAt(b, 0, 0, ww * 0.8, 1, { nx: 1 })); }
       for (let j = 0; j < [16, 60, 140][d]; j++) { const i = q.int(0, k - 1), y = q.chance(0.72) ? q.range(1.4, y3 - 0.4) : q.range(y2 + 0.4, y1 - 0.5), up = y > y2, R0 = up ? r : Rs(y), fw = 2 * R0 * sin(PI / k); if (i % 2 === 0 && (up || i % (k / 2) === 0)) continue; const bw = min(0.46, fw * 0.4); side2(i, R0, up ? 0 : lean, round(y / 0.16) * 0.16, () => b.box(bw, 0.14, 0.05, { at: [q.sym(max(0, fw / 2 - bw * 0.6)), 0, 0.01], mat: 'brick', tint: q.sym(1), bev: 0 })); } if (p.walk) rails(r * 1.0, y2 + 0.2, r + 0.95); if (p.ladder) side2(k / 4, sr * 1.1, 0, 0, () => ladder(b, 0, 0.9, (p.walk ? y2 + 1.3 : y3), p.walk ? r - sr * 1.1 * ap + 1.05 : 0.3, true)); topY = p.h; }
     mast(topY); level0(b);
+  }
+});
+
+/* ---------- watch tower ---------- */
+/* The platform is open to stand on, unless the sides are set to windows: then the cabin is a closed block.
+ * t carries the measures: F platform height, W cabin width, H cabin height, x1 / z0 / z1 platform edges at the sides, back and front. */
+const TOWERS = { wood: 'Wooden guard tower', lookout: 'Fire lookout', steel: 'Steel tower', concrete: 'Concrete tower', stone: 'Stone tower' };
+const framed = p => p.type === 'wood' || p.type === 'lookout' || p.type === 'steel', built = p => p.type !== 'stone', roofed = p => p.roof !== 'none' || p.wall === 'glazed';
+/* Four legs with crossed braces. S lists the levels of the crossbars; open leaves the lowest front panel free to walk in. */
+const trestle = (t, S, open) => {
+  const { b, hw, leg, wood } = t, m = S.length - 1, r = leg * 0.62, o = wood ? r * 1.1 : r * 0.7, top = S[m];
+  for (const x of [1, -1]) for (const z of [1, -1]) {
+    const f = hw(0); b.sweep([[x * hw(0.1), 0.1, z * hw(0.1)], [x * hw(top), top, z * hw(top)]], leg, 4, { mat: 'frame', tint: t.q.sym(0.6) });
+    b.box(leg * 5, 0.3, leg * 5, { at: [x * f, 0.15, z * f], mat: 'base', top: [0.86, 0.86], bev: 0.03 }); if (!wood) b.box(leg * 3, 0.04, leg * 3, { at: [x * hw(0.32), 0.32, z * hw(0.32)], mat: 'metal', bev: 0 });
+  }
+  for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, i * 90, 0], () => { for (let k = 0; k < m; k++) {
+    const y0 = S[k] + (k ? 0 : 0.42), y1 = S[k + 1], a = hw(y0), c = hw(y1);
+    if (k < m - 1 || i % 2) b.sweep([[-c, y1, c], [c, y1, c]], r * 1.1, 4, { mat: 'frame', tint: 0.4 }); if (open && !i && !k) continue;
+    b.sweep([[-a, y0, a + o], [c, y1 - r, c + o]], r, 4, { mat: 'frame', tint: -0.5 }); b.sweep([[a, y0, a - o], [-c, y1 - r, c - o]], r, 4, { mat: 'frame', tint: 0.2 });
+    if (wood) { const v = a / (a + c), y = lerp(y0, y1, v); b.stud(0.035, [0, y, hw(y) + o + r * 0.7], 'z', { mat: 'metal' }); }
+  } });
+};
+/* Beams, joists and boards. hole is [x0, x1, z0, z1]. */
+const platform = (t, g, hole) => {
+  const { b, d, F, q, x1, z0, z1, wood } = t, holes = hole ? [hole] : [], D = z0 + z1, k = max(3, round(x1 * 2 / [1.1, 0.6, 0.5][d])), n = max(3, round(D / (wood ? [0.5, 0.24, 0.19] : [1.1, 0.6, 0.5])[d])), s = D / n;
+  for (const z of [g, -g]) b.box(x1 * 2 - 0.04, 0.2, 0.13, { at: [0, F - 0.29, z], mat: 'frame', bev: 0.012 });
+  for (let i = 0; i <= k; i++) { const x = -x1 + 0.06 + (x1 * 2 - 0.12) * i / k; for (const [a, c] of upright(x - 0.04, x + 0.04, -z0 + 0.01, z1 - 0.01, holes)) b.box(0.08, 0.14, c - a, { at: [x, F - 0.12, (a + c) / 2], mat: 'frame', tint: q.sym(0.6), bev: 0 }); }
+  for (let i = 0; i < n; i++) { const z = -z0 + s * (i + 0.5); for (const [a, c] of level(z - s / 2 + 0.01, z + s / 2 - 0.01, -x1, x1, holes)) b.box(c - a + (wood ? q.next() * 0.05 * b.wonk : 0), 0.05, s - 0.014, { at: [(a + c) / 2, F - 0.025, z], mat: 'deck', tint: q.sym(1), bev: d ? 0.007 : 0 }); }
+  // knee braces under whatever sticks out past the legs
+  const r = t.leg * 0.55, y = F - 0.39, lo = max(0.5, y - 0.95), w = t.hw(lo); for (const x of [1, -1]) for (const z of [1, -1]) { if (x1 - g > 0.4) b.sweep([[x * w, lo, z * w], [x * (x1 - 0.1), y, z * g]], r, 4, { mat: 'frame' }); const e = z > 0 ? z1 : z0; if (e - g > 0.4) b.sweep([[x * w, lo, z * w], [x * g, F - 0.17, z * (e - 0.1)]], r, 4, { mat: 'frame' }); }
+};
+const hatchLid = (t, z) => { const { b, F } = t; b.box(0.82, 0.05, 0.82, { at: [0, F + 0.025, z], mat: 'frame', bev: 0.01 }); b.box(0.7, 0.03, 0.7, { at: [0, F + 0.055, z], mat: 'deck', tint: 0.8, bev: 0.008 }); b.box(0.2, 0.03, 0.035, { at: [0, F + 0.085, z + 0.26], mat: 'metal', bev: 0 }); };
+/* Railing on the platform from [x, z] to [x, z]. The post at the far end is left to the next stretch unless last is set. */
+const railing = (t, a, c, last) => {
+  const { b, d, F, wood } = t, L = hypot(c[0] - a[0], c[1] - a[1]), n = max(1, round(L / 1.2)); if (L < 0.15) return;
+  b.group([(a[0] + c[0]) / 2, F, (a[1] + c[1]) / 2], [0, -atan2(c[1] - a[1], c[0] - a[0]) * DEG, 0], () => {
+    for (let i = 0; i < n + (last ? 1 : 0); i++) { const x = -L / 2 + L * i / n; if (wood) b.box(0.085, 1.02, 0.085, { at: [x, 0.51, 0], mat: 'frame', tint: t.q.sym(0.8), bev: 0.01 }); else b.cyl(0.024, 1.05, d ? 6 : 4, { at: [x, 0.52, 0], mat: 'metal', bev: 0 }); }
+    if (wood) { b.box(L + 0.1, 0.05, 0.13, { at: [0, 1.045, 0], mat: 'frame', tint: 0.7, bev: 0.01 }); b.box(L, 0.1, 0.035, { at: [0, 0.56, 0.05], mat: 'frame', tint: -0.4, bev: 0 }); b.box(L, 0.12, 0.03, { at: [0, 0.08, 0.05], mat: 'frame', bev: 0 }); }
+    else { for (const y of [0.55, 1.05]) b.cyl(0.026, L, d ? 6 : 4, { at: [0, y, 0], rot: [0, 0, 90], mat: 'metal', bev: 0 }); b.box(L, 0.12, 0.015, { at: [0, 0.07, 0], mat: 'metal', bev: 0 }); }
+  });
+};
+/* Railing round a rectangle, with an optional gap in the middle of the front. */
+const fence = (t, x, z0, z1, gap) => { railing(t, [x, z1], [x, -z0]); railing(t, [x, -z0], [-x, -z0]); railing(t, [-x, -z0], [-x, z1]); if (gap) { railing(t, [-x, z1], [-0.4, z1], true); railing(t, [0.4, z1], [x, z1], true); } else railing(t, [-x, z1], [x, z1]); };
+/* Posts with open or half-high sides, or a closed cabin with windows. gap opens the front, door puts a door there. */
+const cabin = (t, p, gap, door) => {
+  const { b, d, F, W, H, q, wood } = t, steel = p.type === 'steel', stiff = p.type === 'concrete', h = H - 0.12, c = W / 2 - 0.07;
+  if (p.wall === 'glazed') {
+    b.box(W, h, W, { at: [0, F + h / 2, 0], mat: 'wall', bev: 0.02, smooth: 20 }); const y0 = 0.98, y1 = h - 0.2, wy = (y0 + y1) / 2, wh = y1 - y0;
+    b.group([0, F, 0], null, () => { for (const s in SIDES) face(b, s, W, W, () => {
+      const holes = [], win = (a, e) => { if (e - a < 0.35) return; holes.push([a - 0.1, e + 0.1, y0 - 0.14, y1 + 0.1]); windowAt(b, (a + e) / 2, wy, e - a, wh, { nx: max(1, round((e - a) / 0.75)), ny: 1 }); }, L = -W / 2 + 0.24;
+      if (door && s === 'front') { const dw = 0.78, dh = min(1.98, h - 0.1); doorAt(b, 0, 0.01, dw, dh); holes.push([-dw / 2 - 0.1, dw / 2 + 0.1, 0, dh + 0.1]); win(L, -dw / 2 - 0.26); win(dw / 2 + 0.26, -L); } else win(L, -L);
+      if (wood) { const n = round(h / [0.4, 0.2, 0.15][d]), k = h / n; for (let i = 0; i < n; i++) for (const [a, e] of level(k * i, k * (i + 1), -W / 2 - 0.02, W / 2 + 0.02, holes)) b.box(e - a, k * 0.97, 0.03, { at: [(a + e) / 2, k * (i + 0.5), 0.014], rot: [-3, 0, 0], mat: 'wall', tint: q.sym(1), bev: 0 }); for (const e of [1, -1]) b.box(0.12, h, 0.05, { at: [e * (W / 2 - 0.03), h / 2, 0.03], mat: 'trim', bev: 0 }); }
+      else skin(b, W, () => h, steel ? 'metal' : 'plaster', holes, 0);
+    }); });
+    return;
+  }
+  const top = roofed(p) ? h : p.wall === 'half' ? 1 : 1.06, s = stiff ? 0.2 : 0.14; for (const x of [1, -1]) for (const z of [1, -1]) {
+    b.box(s, top, s, { at: [x * c, F + top / 2, z * c], mat: 'frame', tint: q.sym(0.6), bev: 0.012 });
+    if (roofed(p) && !stiff) for (const e of [0, 1]) { const v = 0.42, A = [x * c, F + top - v, z * c], B = e ? [x * (c - v), F + top, z * c] : [x * c, F + top, z * (c - v)]; b.sweep([A, B], 0.045, 4, { mat: 'frame', tint: -0.4 }); }
+  }
+  if (roofed(p) && !stiff) for (const e of [1, -1]) { b.box(W, 0.12, 0.1, { at: [0, F + top - 0.04, e * c], mat: 'frame', bev: 0 }); b.box(0.1, 0.12, W, { at: [e * c, F + top - 0.04, 0], mat: 'frame', bev: 0 }); }
+  if (p.wall === 'half') b.group([0, F, 0], null, () => { for (const side in SIDES) face(b, side, W, W, () => {
+    const E = W / 2 - 0.14, open = gap && side === 'front'; for (const [a, e] of open ? [[-E, -0.42], [0.42, E]] : [[-E, E]]) { const L = e - a, x = (a + e) / 2; if (L < 0.08) continue;
+      if (wood) { const n = [3, 4, 5][d], k = 0.96 / n; for (let i = 0; i < n; i++) b.plank(L, k - 0.012, 0.045, { at: [x, 0.02 + k * (i + 0.5), -0.05], mat: 'wall', grainMat: 'line', both: true, bev: 0.007 }); }
+      else if (steel) { b.box(L, 0.96, 0.03, { at: [x, 0.5, -0.07], mat: 'wall', bev: 0 }); const n = max(1, round(L / [0.6, 0.3, 0.2][d])); for (let i = 0; i < n; i++) b.box(0.07, 0.94, 0.08, { at: [a + L * (i + 0.5) / n, 0.5, -0.07], mat: 'wall', tint: 0.6, bev: 0 }); }
+      else b.box(L, 0.98, 0.14, { at: [x, 0.49, -0.07], mat: 'wall', bev: 0.01 });
+      b.box(L, 0.05, 0.17, { at: [x, 1.005, -0.07], mat: 'trim', bev: 0.01 }); if (open) b.box(0.1, 0.98, 0.12, { at: [a < 0 ? e : a, 0.49, -0.07], mat: 'frame', bev: 0.01 });
+    }
+  }); }); else if (!p.walk) fence(t, c, c, c, gap);
+};
+/* Overlapping courses on a pointed roof with n sides, from radius R at y up to a tip. */
+const courses = (b, R, y, rise, n, o) => { const u = max(3, round(hypot(R, rise) / [0.8, 0.45, 0.3][b.detail])); for (let i = 0; i < u; i++) { const r = j => lerp(R, 0.05, j / u), Y = j => y + rise * j / u; b.lathe([[r(i) + 0.02, Y(i) - 0.01], [r(i), Y(i) + 0.05], [r(i + 1) - 0.03, Y(i + 1) + 0.045]], n, Object.assign({ mat: 'roof', caps: false, tint: i % 2 ? 0.7 : -0.4 }, o)); } };
+/* Roof of a square cabin. Returns the height of its middle. */
+const towerRoof = (t, p) => {
+  const { b, F, W, H, wood } = t, y = F + H, e = p.walk ? 0.55 : 0.4, S = W / 2 + e, kind = p.roof === 'none' ? 'flat' : p.roof, rise = p.rise;
+  if (kind === 'gable' || kind === 'shed') { b.group([0, y - 0.12, 0], null, () => block(b, W, W, 0.12, kind, rise, { ridge: 'z', over: e, end: e, cover: wood ? 'tile' : 'metal', gutter: false })); return y + (kind === 'gable' ? rise + 0.2 : rise / 2 + 0.12); }
+  b.box(W, 0.12, W, { at: [0, y - 0.06, 0], mat: 'wall', bev: 0 });
+  if (kind === 'flat') { b.box(S * 2, 0.16, S * 2, { at: [0, y + 0.08, 0], mat: 'roof', bev: 0.02 }); for (const s of [1, -1]) { b.box(S * 2 + 0.1, 0.2, 0.08, { at: [0, y + 0.13, s * S], mat: 'trim', bev: 0.012 }); b.box(0.08, 0.2, S * 2 - 0.08, { at: [s * S, y + 0.13, 0], mat: 'trim', bev: 0.012 }); } return y + 0.16; }
+  const R = S * sqrt(2), O = { phase: 45, smooth: 5 }; b.lathe([[R, y], [R, y + 0.06], [0.04, y + rise + 0.03]], 4, Object.assign({ mat: 'roof', convex: true }, O));
+  for (const s of [1, -1]) { b.box(S * 2 + 0.06, 0.13, 0.05, { at: [0, y + 0.02, s * S], mat: 'trim', bev: 0.01 }); b.box(0.05, 0.13, S * 2 - 0.05, { at: [s * S, y + 0.02, 0], mat: 'trim', bev: 0.01 }); }
+  if (wood) courses(b, R, y + 0.07, rise, 4, O);
+  else { const a = atan2(rise, S), L = hypot(rise, S), n = max(2, round(S / [0.9, 0.5, 0.36][b.detail])); for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, i * 90, 0], () => b.group([0, y + 0.06, S], [a * DEG - 90, 0, 0], () => { for (let j = -n + 1; j < n; j++) { const x = S * j / n, l = L * (1 - abs(x) / S) - 0.04; b.box(0.05, l, 0.07, { at: [x, l / 2, 0.015], mat: 'roof', tint: 0.7, bev: 0 }); } })); }
+  for (const x of [1, -1]) for (const z of [1, -1]) b.sweep([[x * S, y + 0.09, z * S], [0, y + rise + 0.09, 0]], 0.06, 4, { mat: 'trim' }); b.box(0.2, 0.16, 0.2, { at: [0, y + rise + 0.09, 0], mat: 'trim', top: [0.6, 0.6], bev: 0.02 }); return y + rise + 0.14;
+};
+const flag = (t, x, y, z) => { const { b } = t, h = 1.9, n = [4, 7, 12][b.detail]; b.cyl(0.03, h, 6, { at: [x, y + h / 2 - 0.1, z], mat: 'metal', bev: 0 }); ball(b, 0.055, { at: [x, y + h - 0.08, z], seg: 7, rings: 4, mat: 'metal' }); PS.sheet(b, n, 2, (u, v, s) => [x + 0.02 + u * 1.05, y + h - 0.5 + (v - 0.5) * 0.62 * (1 - u * 0.12) - u * u * 0.12, z + sin(u * 6.5 + v * 0.7) * 0.1 * u + s * 0.008], { mat: 'flag', smooth: 60 }); };
+/* Searchlight on a bracket that points away from the corner [x, z] of the platform. */
+const searchlight = (t, x, z, dx, dz) => { const { b, F } = t; b.group([x, F + 0.95, z], [0, atan2(dx, dz) * DEG, 0], () => {
+  const n = b.seg(14, 8); b.box(0.09, 0.07, 0.5, { at: [0, 0, 0.18], mat: 'metal', bev: 0.01 }); b.sweep([[0, -0.42, 0.02], [0, -0.03, 0.34]], 0.03, 4, { mat: 'metal' });
+  b.group([0, 0, 0.36], null, () => { b.cyl(0.09, 0.08, n, { at: [0, 0.07, 0], mat: 'dark', bev: 0.01 }); b.box(0.54, 0.04, 0.08, { at: [0, 0.12, 0], mat: 'metal', bev: 0 }); for (const s of [1, -1]) { b.box(0.035, 0.3, 0.08, { at: [s * 0.255, 0.26, 0], mat: 'metal', bev: 0 }); b.stud(0.04, [s * 0.272, 0.36, 0], s > 0 ? 'x' : '-x', { mat: 'dark' }); }
+    b.group([0, 0.36, 0], [104, 0, 0], () => { b.lathe([[0, -0.26], [0.1, -0.24], [0.19, -0.13], [0.21, 0], [0.225, 0.2]], n, { mat: 'dark', smooth: 45, caps: 'top' }); b.tube(0.24, 0.195, 0.06, n, { at: [0, 0.2, 0], mat: 'metal', bev: 0 }); b.cyl(0.196, 0.03, n, { at: [0, 0.195, 0], mat: 'glow', bev: 0 }); }); });
+}); };
+const horns = (t, x, y, z) => { const { b } = t; b.box(0.16, 0.12, 0.16, { at: [x, y, z], rot: [0, 45, 0], mat: 'dark', bev: 0.01 }); for (const a of [-90, 0]) b.group([x, y, z], [0, a, 0], () => b.group([0, 0, 0.04], [86, 0, 0], () => { const n = b.seg(12, 8); b.cyl(0.075, 0.12, n, { at: [0, 0.04, 0], mat: 'dark', bev: 0.01 }); b.lathe([[0.05, 0.08], [0.075, 0.2], [0.17, 0.36], [0.21, 0.4]], n, { mat: 'metal', smooth: 50, capMat: 'dark' }); })); };
+/* Ladder from the ground to the front edge of the platform, leaning along with the legs. */
+const climb = (t, S) => {
+  const { b, d, F, z1, hw, wood } = t, zt = z1 + 0.08, zb = max(zt, hw(0) + 0.3), a = atan2(zb - zt, F), L = F / cos(a), at = y => lerp(zb, zt, y / F);
+  b.group([0, 0, zb], [-a * DEG, 0, 0], () => { if (!wood) { ladder(b, 0, 0, L, 0, true); return; } for (const s of [1, -1]) b.box(0.07, L + 0.95, 0.055, { at: [s * 0.27, (L + 0.95) / 2, 0], mat: 'frame', tint: s * 0.5, bev: 0.008 }); const n = round(L / [0.5, 0.33, 0.3][d]); for (let i = 0; i < n; i++) b.box(0.5, 0.055, 0.045, { at: [0, L * (i + 0.6) / n, 0], rot: [0, 0, t.q.sym(2) * b.wonk], mat: 'frame', tint: t.q.sym(1), bev: 0.008 }); });
+  if (!wood) for (const s of [1, -1]) b.sweep([[s * 0.24, F - 0.1, zt], [s * 0.24, F + 0.95, zt], [s * 0.24, F + 1.08, zt - 0.12], [s * 0.24, F + 0.95, zt - 0.24], [s * 0.24, F, zt - 0.24]], 0.024, d ? 6 : 4, { mat: 'metal', up: [1, 0, 0] });
+  for (const y of S.slice(1, -1)) if (at(y) - hw(y) > 0.12) for (const s of [1, -1]) b.box(0.05, 0.05, at(y) - hw(y), { at: [s * 0.25, y, (at(y) + hw(y)) / 2], mat: 'frame', bev: 0 });
+};
+/* Flights that turn back and forth between the legs. Drawn along x, then turned so that they start at the front. */
+const flights = (t, run, land, rise, n) => { const { b, d, hw, wood } = t, m = wood ? 'frame' : 'metal', rail = (A, B) => b.sweep([A, B], 0.03, d ? 5 : 4, { mat: m }); b.group([0, 0, 0], [0, 90, 0], () => {
+  for (let k = 0; k < n; k++) {
+    const s = k % 2 ? -1 : 1, y = k * rise, z = s * 0.39, N = max(4, round(rise / [0.36, 0.23, 0.2][d])), X = u => s * run * (u - 0.5);
+    for (const e of [1, -1]) b.sweep([[X(0), y + 0.02, z + e * 0.34], [X(1), y + rise - 0.1, z + e * 0.34]], 0.06, 4, { mat: 'frame' });
+    for (let j = 1; j < N; j++) b.box(run / (N - 1) + 0.04, 0.04, 0.66, { at: [X((j - 0.5) / (N - 1)), y + rise * j / N, z], mat: 'deck', tint: t.q.sym(1), bev: 0 });
+    const zr = s * 0.74; rail([X(0), y + 0.95, zr], [X(1), y + rise + 0.95, zr]); for (const u of [0.03, 0.5, 0.97]) b.box(0.05, 0.98, 0.05, { at: [X(u), y + rise * u + 0.46, zr], mat: m, bev: 0 });
+    if (k === n - 1) continue; const Y = y + rise, x = s * (run / 2 + land / 2), xe = s * (run / 2 + land - 0.05); b.box(land, 0.06, 1.54, { at: [x, Y - 0.03, 0], mat: 'deck', bev: 0.008 }); b.box(0.1, 0.12, hw(Y) * 2, { at: [xe, Y - 0.12, 0], mat: 'frame', bev: 0 });
+    rail([xe, Y + 0.95, -0.74], [xe, Y + 0.95, 0.74]); for (const e of [1, -1]) { b.box(0.05, 0.96, 0.05, { at: [xe, Y + 0.47, e * 0.74], mat: m, bev: 0 }); rail([s * run / 2, Y + 0.95, e * 0.74], [xe, Y + 0.95, e * 0.74]); }
+  }
+}); };
+/* Concrete shaft with cut corners that widens under the platform. */
+const shaft = (t, p) => {
+  const { b, F, W, x1, z0, z1 } = t, S = max(0.8, W * 0.36), c = S * 0.14, y1 = F - 1.05, ring = (s, y) => { const k = s - c; return [[k, y, s], [s, y, k], [s, y, -k], [k, y, -s], [-k, y, -s], [-s, y, -k], [-s, y, k], [-k, y, s]]; }, dh = min(2, y1 - 0.35), H = { front: [[-0.62, 0.62, 0, dh + 0.3]], back: [], left: [], right: [] };
+  loft(b, [ring(S, 0), ring(S, y1), ring(W / 2, F - 0.25)], { mat: 'wall', smooth: 20 }); b.box(S * 2 + 1.1, 0.12, S * 2 + 1.1, { at: [0, 0.06, 0], mat: 'base', bev: 0.03 }); b.box(x1 * 2, 0.24, z0 + z1, { at: [0, F - 0.14, 0], mat: 'wall', bev: 0.025 }); b.box(x1 * 2 - 0.16, 0.03, z0 + z1 - 0.16, { at: [0, F - 0.014, 0], mat: 'deck', bev: 0 });
+  const m = floor((y1 - 3) / 2.4), list = []; for (let i = 0; i < m; i++) for (const s of i % 2 ? ['left', 'right'] : ['front', 'back']) { const y = 3.5 + (y1 - 3.3) * i / m; list.push([s, y]); H[s].push([-0.36, 0.36, y - 0.62, y + 0.6]); }
+  for (const s in SIDES) face(b, s, S * 2, S * 2, () => { skin(b, (S - c) * 2, () => y1, 'panel', H[s]); for (const [e, y] of list) if (e === s) windowAt(b, 0, y, 0.42, 0.85, { nx: 1, ny: 1, bars: true }); if (s === 'front') { doorAt(b, 0, 0.12, 0.86, dh - 0.12); b.box(1.3, 0.1, 0.6, { at: [0, dh + 0.18, 0.28], mat: 'base', bev: 0.02 }); } });
+};
+/* Round masonry tower with a battlement. Returns the height of its top. */
+const keep = (t, p) => {
+  const { b, d, F, H, q } = t, R = t.W / 2, r = R * 0.84, n = round(b.seg(20, 12) / 4) * 4, ph = -180 / n, ap = cos(PI / n), yb = min(1.4, F * 0.2), y1 = F - 0.85, L = (P, o) => b.lathe(P, n, Object.assign({ phase: ph, smooth: 35, mat: 'wall' }, o)), Rs = y => (y < yb ? lerp(r * 1.14, r, y / yb) : r);
+  const on = (i, k, y, fn) => { const a = 360 * i / n; b.group([sin(a / DEG) * k * ap, y, cos(a / DEG) * k * ap], [0, a, 0], fn); };
+  L([[r * 1.2, 0], [r * 1.2, 0.22, 1], [r * 1.15, 0.28]], { mat: 'base' }); L([[r * 1.14, 0.1], [r, yb], [r, F - 0.3]]); for (const y of [yb, y1]) L([[r + 0.05, y - 0.08], [r + 0.05, y + 0.08]], { mat: 'trim', smooth: 20 });
+  // stones under the overhang, then parapet, floor and teeth
+  const m = max(8, round(R * 2 * PI / 0.62)); for (let i = 0; i < m; i++) b.group([0, 0, 0], [0, 360 * i / m, 0], () => { b.box(0.24, 0.26, R - r + 0.16, { at: [0, F - 0.43, (r + R) / 2 - 0.06], mat: 'trim', tint: q.sym(1), bev: 0.02 }); b.box(0.22, 0.2, (R - r) * 0.55 + 0.1, { at: [0, F - 0.65, r + (R - r) * 0.25 - 0.04], mat: 'trim', tint: q.sym(1), bev: 0.02 }); });
+  const T = 0.3; b.lathe([[R, F - 0.3], [R, F + 0.55], [R - T, F + 0.55], [R - T, F - 0.3]], n, { closed: true, phase: ph, mat: 'wall', smooth: 35 }); L([[R - T + 0.02, F - 0.28], [R - T + 0.02, F]], { mat: 'deck' }); const k = max(6, round(R * 2 * PI / 1.05)), w = R * 2 * PI / k * 0.56;
+  for (let i = 0; i < k; i++) b.group([0, 0, 0], [0, 360 * (i + 0.5) / k, 0], () => { b.box(w, 0.7, T, { at: [0, F + 0.85, R - T / 2 - 0.02], mat: 'wall', tint: q.sym(0.7), bev: 0.025 }); b.box(w + 0.08, 0.08, T + 0.1, { at: [0, F + 1.23, R - T / 2 - 0.02], mat: 'trim', bev: 0.015 }); });
+  // arched door
+  const dh = clamp(F - 1.8, 1.3, 1.9), arch = (a, h) => [[-a, 0], [a, 0], [a, h - a]].concat(Array.from({ length: 5 + d * 2 }, (_, i) => { const u = PI * (i + 1) / (6 + d * 2); return [cos(u) * a, h - a + sin(u) * a]; }), [[-a, h - a]]), z = r * 1.14 * ap;
+  b.extrude(arch(0.68, dh + 0.26), 0.7, { at: [0, 0, z - 0.17], mat: 'trim', bev: 0.03, smooth: 30 }); b.decal(arch(0.5, dh), { at: [0, 0.02, z + 0.19], mat: 'line' }); b.extrude(arch(0.47, dh - 0.03), 0.06, { at: [0, 0.02, z + 0.2], mat: 'door', bev: 0.01, smooth: 30 });
+  for (let i = -1; i < 2; i++) quad(b, 0.018, dh * 0.74, { at: [i * 0.235, dh * 0.4, z + 0.238], mat: 'line' }); for (const v of [0.18, 0.6]) b.box(0.84, 0.07, 0.025, { at: [0, dh * v, z + 0.24], mat: 'metal', bev: 0.004 }); b.ring(0.07, 0.014, 8, 4, { at: [0.3, dh * 0.42, z + 0.255], rot: [90, 0, 0], mat: 'metal' }); b.box(1.5, 0.14, 0.6, { at: [0, 0.07, z + 0.36], mat: 'base', bev: 0.02 });
+  // arrow slits, a quarter turn apart going up
+  const slits = [], s = max(1, floor((y1 - 2.2) / 1.7)); for (let i = 0; i < s; i++) { const y = lerp(min(3.1, y1 - 0.8), y1 - 0.8, s > 1 ? i / (s - 1) : 1); for (const e of [0, 2]) slits.push([(i % 2 + e) * n / 4, y]); }
+  for (const [i, y] of slits) { if (y < dh + 0.9 && !i) continue; on(i, Rs(y), y, () => { b.box(0.34, 0.95, 0.12, { at: [0, 0, 0], mat: 'trim', bev: 0.02 }); quad(b, 0.09, 0.7, { at: [0, 0, 0.069], mat: 'dark' }); quad(b, 0.22, 0.09, { at: [0, 0.05, 0.07], mat: 'dark' }); }); }
+  // raised stones
+  const fw = 2 * r * sin(PI / n), sh = 0.24; for (let j = 0; j < [24, 90, 220][d] * clamp(F * R / 16, 0.5, 1.5); j++) { const i = q.int(0, n - 1), y = (floor(q.range(0.35, y1 - 0.2) / sh) + 0.5) * sh, w = fw * q.range(0.6, 0.94), a = min(i, n - i) * 360 / n; if (y > y1 - 0.2 || abs(y - yb) < 0.2 || (y < dh + 0.45 && sin(min(a, 90) / DEG) * r < 0.68 + w / 2) || slits.some(v => v[0] === i && abs(v[1] - y) < 0.65)) continue; on(i, Rs(y), y, () => b.box(w, sh * 0.86, 0.07, { at: [0, 0, 0], rot: [y < yb ? -atan2(r * 0.14, yb) * DEG : 0, 0, 0], mat: 'brick', tint: q.sym(1), bev: d > 1 ? 0.015 : 0 })); }
+  if (!p.cone) { if (p.fire) { b.cyl(0.07, 0.75, 7, { at: [0, F + 0.37, 0], mat: 'dark', bev: 0 }); b.cyl(0.3, 0.06, 9, { at: [0, F + 0.03, 0], mat: 'dark', bev: 0 }); b.lathe([[0.16, 0.72], [0.36, 1], [0.42, 1.16], [0.36, 1.16], [0.3, 1.02], [0, 0.98]], b.seg(12, 8), { at: [0, F, 0], mat: 'dark', caps: 'bottom', smooth: 30 }); for (let i = 0; i < 5; i++) { const a = i * 72, h = q.range(0.45, 0.8); b.group([0, F + 1, 0], [0, a, 0], () => { b.cyl(0.05, 0.5, 5, { at: [0, 0.1, 0.12], rot: [62, 0, 0], mat: 'door', bev: 0 }); b.lathe([[0.03, 0], [0.13, h * 0.3], [0.08, h * 0.65], [0, h]], 6, { at: [0, 0.02, i ? 0.13 : 0], mat: 'glow', smooth: 60 }); }); } } return null; }
+  const c = n / 4, y = F + H, Rr = R + 0.3, rp = R - T - 0.12; hatchLid(t, 0); for (let i = 0; i < 6; i++) b.group([0, 0, 0], [0, 60 * i + 30, 0], () => { b.box(0.13, H, 0.13, { at: [0, F + H / 2, rp], mat: 'frame', bev: 0.012 }); b.sweep([[0, y - 0.45, rp], [0, y, R + 0.02]], 0.045, 4, { mat: 'frame' }); });
+  L([[Rr, y], [Rr, y + 0.06], [0.04, y + p.rise + 0.03]], { mat: 'roof' }); courses(b, Rr, y + 0.05, p.rise, n, { phase: ph, smooth: 35 }); b.lathe([[0.13, -0.08], [0.09, 0.1], [0, 0.24]], 8, { at: [0, y + p.rise, 0], mat: 'metal', smooth: 40 }); return y + p.rise + 0.12;
+};
+prop({
+  id: 'watchtower', name: 'Watch tower', cat: 'Buildings', style: { wonk: 0.4, wear: 0.25, grad: 0.4, edge: 0.3, tint: 0.6 },
+  params: [S('type', 'Type', TOWERS, 'wood'), R('h', 'Platform height', 3, 30, 0.5, 5, 'm'), R('w', 'Cabin width', 1.8, 7, 0.1, 2.6, 'm'), when(R('ch', 'Cabin height', 2, 3.2, 0.05, 2.25, 'm'), p => built(p) ? roofed(p) : p.cone), when(R('splay', 'Leg spread', 0, 0.6, 0.05, 0.3), framed),
+    when(S('wall', 'Cabin sides', { open: 'Railing', half: 'Half walls', glazed: 'Windows' }, 'half'), built), when(S('roof', 'Roof', { hip: 'Pyramid', gable: 'Pitched', shed: 'Sloped', flat: 'Flat', none: 'None' }, 'hip'), built), when(T('cone', 'Pointed roof', true), p => !built(p)), when(R('rise', 'Roof rise', 0.3, 5, 0.1, 1.1, 'm'), p => built(p) ? ['hip', 'gable', 'shed'].includes(p.roof) : p.cone),
+    when(S('access', 'Way up', { ladder: 'Ladder', stairs: 'Stairs', none: 'None' }, 'ladder'), framed), when(T('walk', 'Walkway', false), built), when(R('lights', 'Searchlights', 0, 4, 1, 1), built), when(T('horn', 'Loudspeakers', false), p => built(p) && roofed(p)), when(T('fire', 'Signal fire', true), p => !built(p) && !p.cone), when(T('flag', 'Flag', true), p => built(p) || p.cone)],
+  looks: { type: {
+    lookout: { params: { h: 12, w: 4, wall: 'glazed', walk: true, access: 'stairs', splay: 0.15, rise: 1.4, lights: 0, ch: 2.4 }, colors: { frame: '#7d5a3c', wall: '#b9c0ae', roof: '#6d4a3a', trim: '#f0ead9', deck: '#a08058' } },
+    steel: { params: { h: 9, w: 2.8, wall: 'glazed', walk: true, rise: 0.6, lights: 2, horn: true, splay: 0.15, flag: false }, colors: { frame: '#6f7d82', wall: '#8b9a78', roof: '#59646a', trim: '#4b5558', deck: '#7f898c', door: '#5c6a4e', line: '#3f484b' } },
+    concrete: { params: { h: 9, w: 3.4, wall: 'glazed', walk: true, roof: 'flat', lights: 2, horn: true, flag: false }, colors: { frame: '#a9a79d', wall: '#bdbab0', roof: '#6a7074', trim: '#7d8486', deck: '#8e8c84', door: '#4d6b73', line: '#6b675d' } },
+    stone: { params: { h: 9, w: 4.6, rise: 2.6 }, colors: { wall: '#a29b8c', brick: '#b3ab9a', trim: '#8b8577', roof: '#7a4436', deck: '#8d8778', door: '#7a5232', line: '#4a4034', base: '#7f7a6e' } }
+  } },
+  colors: colors('wall trim roof door line brick glass shine base metal dark glow', { wall: ['Walls', '#b07a48', 0.9], brick: ['Raised stones', '#b3ab9a', 0.9], roof: ['Roof', '#7b5238', 0.9], trim: ['Frames and edges', '#8a5f38', 0.85], line: ['Joints and grain', '#54391f', 0.95], frame: ['Posts and frame', '#8f6840', 0.9], deck: ['Floor and steps', '#a9845a', 0.9], glow: ['Lamps and fire', '#ffe3a0', 0.4, 0, 1.6], flag: ['Flag', '#c8402f', 0.85] }),
+  make(b, p) {
+    const type = p.type, F = p.h, wood = type === 'wood' || type === 'lookout', stairs = framed(p) && p.access === 'stairs', W = stairs || type === 'concrete' ? max(p.w, stairs ? 3 : 2.4) : p.w, t = { b, d: b.detail, q: b.fork(), F, W, H: p.ch, wood };
+    if (type === 'stone') { const y = keep(t, p); if (p.flag && y) flag(t, 0, y, 0); level0(b); return; }
+    const up = framed(p) && p.access === 'ladder', glazed = p.wall === 'glazed', over = p.walk ? 0.95 : 0.06, porch = glazed && up && !p.walk, g = W / 2 - 0.1; t.x1 = t.z0 = W / 2 + over; t.z1 = porch ? W / 2 + 0.9 : t.z0;
+    if (type === 'concrete') { shaft(t, p); if (!glazed) hatchLid(t, 0); }
+    else {
+      t.leg = (wood ? 0.12 : 0.075) * clamp(pow(F / 6, 0.35), 0.9, 1.6); t.hw = y => g + max(0, F - y) * p.splay * 0.3; const top = F - 0.2; let S, hole = null;
+      if (stairs) { const land = 0.62, most = 2 * (g - 0.15 - land), n = max(1, round(F / max(1.95, most * 0.85))), rise = F / n, run = min(most, rise / 0.8), s = n % 2 ? 1 : -1; S = row(n, u => u * F); S[n] = top; hole = [s * 0.39 - 0.41, s * 0.39 + 0.41, -run / 2 - 0.02, run / 2 + 0.02]; flights(t, run, (2 * (g - 0.15) - run) / 2, rise, n); }
+      else { const n = max(1, round(top / ((t.hw(0) + g) * 1.05))); S = row(n, u => u * top); if (up) climb(t, S); else if (!glazed) hatchLid(t, 0); }
+      trestle(t, S, stairs); platform(t, g, hole); if (hole && glazed) quad(b, hole[1] - hole[0], hole[3] - hole[2], { at: [(hole[0] + hole[1]) / 2, F - 0.012, 0], rot: [90, 0, 0], mat: 'dark' });
+    }
+    cabin(t, p, p.walk || up, glazed && (p.walk || porch));
+    if (p.walk) fence(t, t.x1 - 0.07, t.z0 - 0.07, t.z1 - 0.07, up);
+    if (porch) { const e = t.z1 - 0.07, x = t.x1 - 0.07; for (const s of [1, -1]) { railing(t, [s * x, W / 2 + 0.06], [s * x, e]); railing(t, [s * x, e], [s * 0.4, e], true); } }
+    const topY = roofed(p) ? towerRoof(t, p) : null, c = p.walk ? t.x1 - 0.07 : W / 2; [[1, 1], [-1, 1], [1, -1], [-1, -1]].slice(0, p.lights).forEach(([x, z]) => searchlight(t, x * c, z * c, x, z));
+    if (p.horn && topY) horns(t, -W / 2 - 0.08, F + p.ch - 0.32, W / 2 + 0.08);
+    if (p.flag) { if (topY) flag(t, 0, topY, 0); else flag(t, 0.07 - W / 2, F + 1.05, 0.07 - W / 2); }
+    level0(b);
   }
 });
 
@@ -431,4 +600,6 @@ prop({
     if (p.mark !== 'none') { const y = clamp(0.075 * h, 1.7, 2.6), w = t.hw(y), s = 0.62 * clamp(k, 0.75, 1.3), x = wood ? px : pole ? 0 : w, z = (pole || wood ? w * 1.04 : w + t.leg) + 0.02; b.box(s * 1.5, s * 1.4, 0.03, { at: [x, y, z + 0.005], mat: 'white', bev: 0.006 }); sign(b, p.mark, x, y - s * 0.03, s, z + 0.02); }
   }
 });
+/* Pieces other files build with. */
+PS.building = { when, DEG, face, skin, windowAt, doorAt, lampAt, ventPipe, ladder, flag, cage, flatLoop, bar, sign, colors, level0 };
 })();

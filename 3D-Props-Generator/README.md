@@ -16,6 +16,7 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/mesh.js` | Geometry kernel: beveled box, lathe, extrude, sweep, convex hull, hidden-face removal, deformers, face-weighted normals, vertex colors, collision hull |
 | `js/props-common.js` | Prop registry and shared shapes (stripes, symbols, planks of a disc) |
 | `js/props-*.js` | The prop generators. A prop's `cat` decides its library section; the sections are listed in `PS.cats` in `props-common.js` |
+| `js/props-buildings.js` | The first buildings, and the doors, windows, ladders and lattices that `props-power.js` and `props-military.js` share (`PS.building`) |
 | `js/nature-kit.js` | Pieces the Nature props are built from: weathered stone, bark, moss, leaves, blades (`PS.nature`) |
 | `js/vehicle-kit.js` | Pieces the Vehicles props are built from: body shell with wheel arches, windows and lettering that follow the body, wheels, lamps, truck frame (`PS.vehicle`) |
 | `js/export-glb.js` | glTF 2.0 binary writer |
