@@ -156,7 +156,7 @@ class Builder {
   constructor(o) {
     this.seed = o.seed; this.detail = o.detail; this.soft = o.soft; this.wonk = o.wonk; this.wear = o.wear; this.cull = o.cull; this.chips = o.chips !== false; this.canChip = false; this.cracks = o.cracks !== false; this.canCrack = false; this.arcLimit = 0;
     this.rng = new Rng(o.seed); this.parts = []; this.nodes = [{ name: 'Body' }];
-    this.m = IDENT; this.node = 0; this.count = 0;
+    this.m = IDENT; this.node = 0; this.count = 0; this.foot = null; // [x, z] of the base pivot, when it is not the middle of the prop
   }
   /* Segment count for round things: base value at medium detail. */
   seg(n, lo) { return max(lo || 5, round(n * [0.55, 1, 1.7][this.detail])); }
@@ -624,7 +624,7 @@ function build(def, state) {
   const lin = {};
   for (const s in def.colors) lin[s] = hexLin(state.colors[s] || def.colors[s][1]);
   // A bent prop keeps its pivot under its base instead of under its leaning middle.
-  let foot = null; if (bend) { const l = [1e9, 1e9], h = [-1e9, -1e9]; for (const p of parts) for (const v of posed(p)) [v[0], v[2]].forEach((x, i) => { l[i] = min(l[i], x); h[i] = max(h[i], x); }); const q = shape((l[0] + h[0]) / 2, (l[1] + h[1]) / 2, 0); foot = [q[0], Y0, q[1]]; }
+  let foot = null; if (b.foot) { const q = shape(b.foot[0], b.foot[1], 0); foot = [q[0], Y0, q[1]]; } else if (bend) { const l = [1e9, 1e9], h = [-1e9, -1e9]; for (const p of parts) for (const v of posed(p)) [v[0], v[2]].forEach((x, i) => { l[i] = min(l[i], x); h[i] = max(h[i], x); }); const q = shape((l[0] + h[0]) / 2, (l[1] + h[1]) / 2, 0); foot = [q[0], Y0, q[1]]; }
   let tris = 0; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], cloud = [];
   const top = [1.06, 1.03, 0.97], bot = [0.52, 0.5, 0.66];
   parts.forEach((p, pi) => {

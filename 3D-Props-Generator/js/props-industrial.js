@@ -1,10 +1,10 @@
 /* Industrial: pipeline, ventilation pipes, steel beams, conveyor, generator, fans, control panel, storage tank,
  * warehouse shelf, IBC tank, fuse box, trash bags, wheelbarrow, hand truck,
- * cement bags, gas tank, antenna, solar panel, air conditioner, lamp, escalator */
+ * cement bags, gas tank, antenna, solar panel, air conditioner, lamp, street light, escalator */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp, ball, quad, circle, loft } = PS;
-const { min, max, sin, cos, PI, round, abs, hypot, floor, sqrt } = Math;
+const { min, max, sin, cos, PI, round, abs, hypot, floor, sqrt, pow } = Math;
 const flange = (b, r, t, o, bolts) => b.group(o.at, o.rot, () => { b.cyl(r, t, b.seg(18, 10), { mat: 'flange', bev: t * 0.2 }); if (b.detail) for (let i = 0; i < bolts; i++) { const a = PI * 2 * (i + 0.5) / bolts; for (const s of [1, -1]) b.stud(r * 0.09, [sin(a) * r * 0.84, s * t / 2, cos(a) * r * 0.84], s > 0 ? 'y' : '-y', { mat: 'bolt' }); } });
 /* Round gauge facing +z. v is the needle position, 0..1. */
 const gauge = (b, r, v, o) => b.group(o.at, o.rot, () => { b.cyl(r, r * 0.5, b.seg(16, 9), { at: [0, 0, r * 0.25], rot: [90, 0, 0], mat: 'metal', bev: r * 0.1 }); b.decal(circle(r * 0.8, b.seg(16, 9)), { at: [0, 0, r * 0.5 + 0.0008], mat: 'dial' }); const n = 5; for (let i = 0; i < n; i++) { const a = lerp(220, -40, i / (n - 1)) * PI / 180; quad(b, r * 0.18, r * 0.07, { at: [cos(a) * r * 0.62, sin(a) * r * 0.62, r * 0.5 + 0.0018], rot: [0, 0, a * 180 / PI], mat: i === n - 1 ? 'red' : 'ink' }); } const a = lerp(220, -40, v); b.group([0, 0, r * 0.5 + 0.0028], [0, 0, a], () => b.decal([[-r * 0.12, -r * 0.05], [r * 0.6, 0], [-r * 0.12, r * 0.05]], { mat: 'red' })); });
@@ -1390,6 +1390,205 @@ const FIXTURE = {
       T('guard', 'Wire guard', false), T('broken', 'Broken', false), Object.assign(T('on', 'Switched on', true), { when: p => !p.broken })],
     colors: { shade: ['Shade', '#2f7a62', 0.4, 0.15], inside: ['Reflector', '#f3f1e6', 0.6], case: ['Housing', '#4a555c', 0.5, 0.4], light: ['Light', '#ffdf8e', 0.3, 0, 2], off: ['Glass, off', '#cfdadb', 0.15], steel: ['Metal', '#87939a', 0.4, 0.7], guard: ['Wire guard', '#c3cbcf', 0.35, 0.8], accent: ['Tripod clamps', '#f0b52e', 0.5, 0.1], feed: ['Dead lamp', '#c9a24a', 0.6], dark: ['Cables and dark parts', '#2b3136', 0.8], bolt: ['Bolts', '#c5ccd0', 0.3, 0.8] },
     make(b, p) { FIXTURE[p.type](b, p, p.size, b.fork()); if (p.type !== 'dome' && p.type !== 'bar' && !(p.type === 'flood' && p.mount === 'wall')) PS.drop(b); }
+  });
+}
+
+/* ---------- street light ---------- */
+/* The pole stands on the y axis. Arms and lamp heads are built along +z and turned round it, the first one to +x. */
+{
+  const seven = { road: 'Road light, curved arm', led: 'Modern LED light', lantern: 'Old town lantern', globe: 'Park globe light', wood: 'Wooden pole', solar: 'Solar light', flood: 'Yard floodlights' };
+  const on = (c, ...l) => Object.assign(c, { when: p => l.includes(p.type) }), topped = p => p.type === 'lantern' || p.type === 'globe', yawOf = (i, n) => 90 + 360 * i / n;
+  /* Lamp head number i of n at height y, reach away from the pole, its tip raised by tilt degrees. */
+  const head = (b, i, n, reach, y, tilt, fn) => { const a = yawOf(i, n) * PI / 180; b.moving(n > 1 ? 'Lamp' + (i + 1) : 'Lamp', [sin(a) * reach, y, cos(a) * reach], [-tilt, yawOf(i, n), 0], fn); };
+  const arms = (b, n, fn) => { for (let i = 0; i < n; i++) b.group([0, 0, 0], [0, yawOf(i, n), 0], () => fn(i)); };
+  /* Steel foot of a round (sides = 0) or square pole of radius r: base plate, anchor bolts, thicker sleeve and service door. Returns the top of the sleeve. */
+  const steelFoot = (b, r, y, h, square) => {
+    const t = r * 0.26, w = r * 4.4, H = min(1.1, h * 0.17), R = r * 1.28, n = b.seg(18, 10); b.box(w, t, w, { at: [0, y + t / 2, 0], mat: 'steel', bev: t * 0.2 });
+    for (const s of [1, -1]) for (const e of [1, -1]) { const at = [s * w * 0.39, y + t, e * w * 0.39]; b.cyl(r * 0.3, r * 0.2, 6, { at: [at[0], at[1] + r * 0.1, at[2]], mat: 'bolt', bev: 0, smooth: 25 }); if (b.detail) b.cyl(r * 0.15, r * 0.5, 7, { at: [at[0], at[1] + r * 0.25, at[2]], mat: 'bolt', bev: 0 }); }
+    if (b.detail) for (let i = 0; i < 4; i++) b.group([0, y + t, 0], [0, i * 90, 0], () => b.extrude([[R * 0.9, 0], [w * 0.47, 0], [w * 0.47, r * 0.2], [R * 0.9, r * 1.5]], r * 0.16, { rot: [0, -90, 0], mat: 'pole', bev: 0 }));
+    if (square) b.box(R * 2, H, R * 2, { at: [0, y + t + H / 2, 0], mat: 'pole', bev: r * 0.14 }); else b.lathe([[R, y + t], [R, y + t + H], [r * 0.9, y + t + H + r * 0.7]], n, { mat: 'pole', convex: true, smooth: 40 });
+    const dh = H * 0.42, dw = r * (square ? 1.5 : 1.15), z = square ? R : R * 0.93; b.group([0, y + t + H * 0.58, z], null, () => {
+      b.box(dw, dh, r * 0.3, { mat: 'pole', tint: 1, bev: r * 0.05 }); const f = r * 0.15 + 0.0015; for (const e of [1, -1]) b.stud(r * 0.09, [0, e * dh * 0.42, r * 0.15], 'z', { mat: 'bolt' });
+      const m = min(dw * 0.72, dh * 0.4); b.decal([[-m / 2, -m * 0.43], [m / 2, -m * 0.43], [0, m * 0.43]], { at: [0, dh * 0.06, f], mat: 'sign' }); PS.mark(b, 'bolt', m * 0.5, { at: [0, dh * 0.06 - m * 0.13, f + 0.0015], mat: 'dark' });
+    });
+    return y + t + H;
+  };
+  /* Pane of glass between four corners, counter-clockwise seen from outside. A broken one keeps a jagged rim. */
+  const pane = (b, q, P, mat, broken) => {
+    if (!broken) { b.push(P, [{ v: [0, 1, 2, 3] }], { over: true, mat }); return; }
+    const m = 3, O = [], V = [], F = [], u = q.range(0.4, 0.6), c = PS.add(PS.mul(PS.add(P[0], P[1]), u / 2), PS.mul(PS.add(P[2], P[3]), (1 - u) / 2)); for (let i = 0; i < 4; i++) for (let j = 0; j < m; j++) O.push([0, 1, 2].map(e => lerp(P[i][e], P[(i + 1) % 4][e], j / m)));
+    for (const o of O) { const k = q.range(0.12, 0.62); V.push(o, o.map((x, e) => lerp(x, c[e], k))); }
+    for (let i = 0; i < O.length; i++) { const j = (i + 1) % O.length, f = [i * 2, j * 2, j * 2 + 1, i * 2 + 1]; F.push({ v: f }, { v: f.slice().reverse() }); } b.push(V, F, { over: true, mat });
+  };
+  /* Rounded housing with a glass bowl below, for road lights. */
+  const cobra = (b, q, p, s, r) => {
+    const n = b.seg(20, 10), pw = x => Math.sign(x) * pow(abs(x), 0.8), down = [0, 0.46 * s, 0.05 * s];
+    b.group([0, 0, 0], [90, 0, 0], () => { // y runs along the lamp, z is down
+      b.cyl(r * 1.25, 0.14 * s, b.seg(12, 8), { at: [0, -0.01 * s, 0], mat: 'steel', bev: 0.008 * s });
+      loft(b, [[0.02, 0.042, 0.04, 0.04], [0.09, 0.052, 0.052, 0.044], [0.2, 0.108, 0.078, 0.05], [0.33, 0.148, 0.1, 0.055], [0.58, 0.156, 0.094, 0.055], [0.7, 0.13, 0.074, 0.052], [0.755, 0.085, 0.045, 0.04], [0.77, 0.05, 0.026, 0.026]].map(([y, w, up, lo]) => Array.from({ length: n }, (_, j) => { const t = PI * 2 * j / n, c = pw(cos(t)); return [pw(sin(t)) * w * s, y * s, c * (c > 0 ? lo : up) * s]; })), { mat: 'case', smooth: 50 });
+      b.group(down, [90, 0, 0], () => {
+        const z = [0.122 * s, 0.088 * s, 0.2 * s]; b.ring(1.02, 0.07, b.seg(24, 12), b.detail ? 6 : 4, { at: [0, 0.003 * s, 0], scale: [z[0], 0.17 * s, z[2]], mat: 'steel' });
+        if (!p.broken) ball(b, 1, { at: [0, 0.004 * s, 0], from: 0, seg: 22, scale: z, mat: p.on ? 'light' : 'off' });
+        else { b.decal(circle(1, b.seg(22, 12)), { at: [0, 0.008 * s, 0], rot: [-90, 0, 0], scale: [z[0], z[2], 1], mat: 'inside' }); shards(b, q, 1, { at: [0, 0.004 * s, 0], lo: 0, hi: 62, scale: z }); b.group([0, 0.004 * s, 0], [180, 0, 0], () => hangingBulb(b, q, p, 0.026 * s)); }
+      });
+      for (const e of [1, -1]) b.box(0.012 * s, 0.05 * s, 0.03 * s, { at: [e * 0.15 * s, 0.4 * s, 0.018 * s], mat: 'steel', bev: 0.003 * s }); // latches
+    });
+    b.cyl(0.03 * s, 0.03 * s, b.seg(12, 8), { at: [0, 0.1 * s, 0.4 * s], mat: 'dark', bev: 0 }); ball(b, 0.029 * s, { at: [0, 0.114 * s, 0.4 * s], from: 0, rings: 2 + b.detail, seg: 12, mat: 'dark' }); // light sensor
+  };
+  /* Flat housing with cooling fins on top and a window of LEDs below. */
+  const slim = (b, q, p, s, r) => b.group([0, 0, 0], [90, 0, 0], () => {
+    const W = 0.29 * s, L = 0.64 * s, T = 0.05 * s, c = 0.035 * s, w = W * 0.84, h = L * 0.66, d = 0.014 * s, yc = L * 0.58;
+    b.box(r * 2.3, 0.12 * s, r * 2.3, { at: [0, 0.03 * s, 0], mat: 'steel', bev: 0.006 * s });
+    b.extrude([[-0.055 * s, 0], [0.055 * s, 0], [W / 2, 0.13 * s], [W / 2, L - c], [W / 2 - c, L], [c - W / 2, L], [-W / 2, L - c], [-W / 2, 0.13 * s]], T, { mat: 'case', bev: 0.008 * s });
+    const n = [4, 7, 11][b.detail]; for (let i = 0; i < n; i++) b.box(0.007 * s, L * 0.6, 0.026 * s, { at: [W * 0.8 * ((i + 0.5) / n - 0.5), yc, -T / 2 - 0.01 * s], mat: 'case', bev: 0 });
+    b.group([0, yc, T / 2 - 0.002 * s], null, () => { lampGlass(b, q, p, w, h, d, s * 0.75); if (p.broken) return; const f = 0.0135 * s, t = 0.006 * s; b.box(t, h - f * 2, t, { at: [0, 0, d * 0.72], mat: 'case', bev: 0 }); for (let i = 1; i < 5; i++) b.box(w - f * 2, t, t, { at: [0, (h - f * 2) * (i / 5 - 0.5), d * 0.72], mat: 'case', bev: 0 }); });
+  });
+  /* Four-sided glass lantern that stands on y = 0 and is 0.66 s tall. */
+  const lantern = (b, q, p, s) => {
+    const y0 = 0.1 * s, y1 = 0.44 * s, r0 = 0.12 * s, r1 = 0.19 * s, t = 0.0095 * s, four = { phase: 45, mat: 'case', smooth: 20 }, at = (i, r, y) => { const a = (45 + 90 * i) * PI / 180; return [sin(a) * r, y, cos(a) * r]; }, mix = (A, B, u) => [0, 1, 2].map(e => lerp(A[e], B[e], u));
+    b.cyl(0.032 * s, 0.06 * s, b.seg(12, 8), { at: [0, 0.03 * s, 0], mat: 'case', bev: 0.004 * s }); b.lathe([[0.035 * s, 0.05 * s], [r0 * 1.14, 0.08 * s], [r0 * 1.14, y0]], 4, four);
+    for (let i = 0; i < 4; i++) {
+      const A = at(i, r0, y0), B = at(i + 1, r0, y0), C = at(i + 1, r1, y1), D = at(i, r1, y1); pane(b, q, [A, B, C, D], p.on && !p.broken ? 'light' : 'off', p.broken && (!i || q.chance(0.7)));
+      b.sweep([A, D], t, 4, { mat: 'case' }); if (b.detail) { b.sweep([mix(A, B, 0.5), mix(D, C, 0.5)], t * 0.55, 4, { mat: 'case' }); b.sweep([mix(A, D, 0.7), mix(B, C, 0.7)], t * 0.55, 4, { mat: 'case' }); }
+    }
+    b.ring(r1, t * 1.3, 4, 4, Object.assign({ at: [0, y1, 0] }, four)); if (p.broken) b.group([0, y0, 0], [180, 0, 0], () => hangingBulb(b, q, p, 0.034 * s));
+    b.lathe([[r1 * 1.02, y1], [r1 * 1.2, y1 + 0.006 * s], [r1 * 1.2, y1 + 0.022 * s, 1], [r1 * 0.72, y1 + 0.088 * s], [r1 * 0.42, y1 + 0.112 * s]], 4, four); b.lathe([[r1 * 0.34, y1 + 0.1 * s], [r1 * 0.34, y1 + 0.145 * s], [r1 * 0.5, y1 + 0.148 * s, 1], [r1 * 0.5, y1 + 0.158 * s], [0.014 * s, y1 + 0.182 * s]], 4, four);
+    if (b.detail) for (let i = 0; i < 4; i++) { const c = at(i, r1 * 1.16, y1 + 0.02 * s); ball(b, 0.013 * s, { at: [c[0], c[1] + 0.008 * s, c[2]], seg: 8, rings: 4, mat: 'case' }); }
+    ball(b, 0.02 * s, { at: [0, y1 + 0.196 * s, 0], seg: 10, rings: 5, mat: 'case' }); b.cyl(0.008 * s, 0.03 * s, 6, { r2: 0.002 * s, at: [0, y1 + 0.225 * s, 0], mat: 'case', bev: 0 });
+  };
+  /* White glass ball that stands on y = 0 and is 0.4 s tall. */
+  const opal = (b, q, p, s) => {
+    const r = 0.165 * s, y = 0.055 * s + r * 0.94, n = b.seg(16, 9); b.lathe([[0.04 * s, 0], [0.082 * s, 0.028 * s], [0.082 * s, 0.062 * s, 1], [0.07 * s, 0.07 * s]], n, { mat: 'case', smooth: 35 });
+    if (p.broken) { shards(b, q, r, { at: [0, y, 0], lo: -66, hi: 38 }); b.group([0, 0.07 * s, 0], [180, 0, 0], () => hangingBulb(b, q, p, 0.032 * s)); return; }
+    ball(b, r, { at: [0, y, 0], seg: 22, mat: p.on ? 'light' : 'off' }); b.lathe([[0.062 * s, y + r * 0.92], [0.058 * s, y + r * 0.98, 1], [0.02 * s, y + r * 1.07], [0.012 * s, y + r * 1.16], [0, y + r * 1.18]], n, { mat: 'case', smooth: 40 });
+  };
+  /* Enamel dish that hangs from y = 0. */
+  const dish = (b, q, p, s) => {
+    const R = 0.25 * s, y = -0.21 * s; b.lathe([[0.05 * s, -0.12 * s], [0.058 * s, -0.05 * s], [0.045 * s, -0.01 * s, 1], [0.03 * s, 0.012 * s]], b.seg(16, 9), { mat: 'case', smooth: 40 });
+    b.group([0, y, 0], null, () => shadeShell(b, [[R * 1.02, 0], [R * 1.02, 0.012 * s, 1], [R * 0.95, 0.02 * s], [R * 0.62, 0.05 * s], [R * 0.36, 0.085 * s], [0.052 * s, 0.112 * s]], 0.007 * s)); b.group([0, -0.105 * s, 0], null, () => hangingBulb(b, q, p, 0.042 * s));
+  };
+  /* Floodlight on a bracket, facing +z; its pivot is the origin. */
+  const flood = (b, q, p, s) => {
+    const W = 0.46 * s, H = 0.34 * s, D = 0.08 * s, f = 0.035 * s; b.box(W, H, D * 0.6, { at: [0, 0, D * 0.2], mat: 'case', bev: 0.009 * s }); b.box(W * 0.62, H * 0.55, D, { at: [0, 0, -D * 0.5], mat: 'case', bev: 0.012 * s });
+    b.group([0, 0, D / 2], null, () => lampGlass(b, q, p, W, H, f, s)); const n = [4, 7, 11][b.detail]; for (let i = 0; i < n; i++) b.box(0.008 * s, H * 0.8, D * 0.9, { at: [W * 0.8 * ((i + 0.5) / n - 0.5), 0, -D * 0.45], mat: 'case', bev: 0 });
+    b.box(W * 1.04, 0.012 * s, D * 1.3, { at: [0, H / 2 + 0.006 * s, D * 0.7], mat: 'case', bev: 0 }); for (const e of [1, -1]) b.cyl(0.03 * s, 0.024 * s, b.seg(12, 7), { at: [e * (W / 2 + 0.03 * s), 0, 0], rot: [0, 0, 90], mat: 'bolt', bev: 0.004 * s });
+  };
+  /* Climbing steps, left and right in turn. */
+  const pegs = (b, y0, y1, rad) => { const n = floor((y1 - y0) / 0.42); for (let i = 0; i < n; i++) { const y = y0 + i * 0.42, s = i % 2 ? 1 : -1, r = rad(y), l = 0.15; b.cyl(0.011, l + r * 0.3, b.seg(7, 5), { at: [0, y, s * (r * 0.85 + l / 2)], rot: [90, 0, 0], mat: 'steel', bev: 0 }); b.cyl(0.018, 0.012, b.seg(8, 6), { at: [0, y, s * (r + l)], rot: [90, 0, 0], mat: 'steel', bev: 0 }); } };
+
+  /* Arms of lanterns and globes sag no deeper than those of this length. */
+  const DROOP = 0.9;
+  /* The least height at which nothing touches the ground. */
+  const least = p => {
+    const s = p.size, V = p.heads > 1 ? min(max(p.reach, 0.25 * s + 0.05), DROOP) : 0, two = p.heads > 2 ? s : 0;
+    return { lantern: 0.675 * s + 0.5 * two + 0.6 * V + 1.1, globe: 0.405 * s + 0.36 * two + 0.5 * V + 0.7, wood: 1.6 + 0.2 * s, flood: (0.25 * s + 0.35 * max(0.6 * p.heads, 0.5) * s + 0.8) / 0.8 }[p.type] || (p.reach * Math.tan(max(p.tilt, 0) * PI / 180) + 0.9 + (p.type === 'solar' ? 0.4 * s : 0)) / 0.8;
+  };
+
+  /* Each returns { rad, free: [lowest, highest] height of bare pole that a banner or bands can use }. */
+  const POLE = {
+    road(b, p, y0, q) {
+      const { h, reach: R, heads: n, size: s } = p, r = (0.055 + 0.006 * h) * p.thick, r1 = r * 0.62, a = p.tilt * PI / 180, rise = min(max(R * 0.62, R * Math.tan(a) + 0.35), (h - y0) * 0.55), yp = h - rise, yc = max(h - R * Math.tan(a), yp + 0.05), c = steelFoot(b, r, y0, h), rad = y => lerp(r, r1, clamp((y - y0) / (yp - y0), 0, 1)), end = min(r1 * 0.7, 0.036 * s);
+      b.cyl(r, yp - y0, b.seg(18, 10), { r2: r1, at: [0, (yp + y0) / 2, 0], mat: 'pole', bev: 0 }); arms(b, n, () => b.sweep(bezier(b, [0, yp - 0.02, 0], [0, yc, 0], [0, h, R]), t => lerp(r1 * (n > 1 ? 0.86 : 1), end, t), b.seg(14, 8), { mat: 'pole', up: [1, 0, 0] }));
+      b.cyl(r1 * 1.3, r1 * 2.2, b.seg(18, 10), { at: [0, yp, 0], mat: n > 1 ? 'steel' : 'pole', bev: r1 * 0.2 }); for (let i = 0; i < n; i++) head(b, i, n, R, h, p.tilt, () => cobra(b, q, p, s, end)); return { rad, free: [c, yp - r1 * 1.4] };
+    },
+    led(b, p, y0, q) {
+      const { h, heads: n, size: s } = p, r = (0.05 + 0.005 * h) * p.thick, a = p.tilt * PI / 180, R = p.reach, ya = h - R * Math.tan(a), t = min(r * 0.62, 0.05 * s), c = steelFoot(b, r, y0, h, true), top = ya + r * 1.1, rad = y => r * lerp(1, 0.72, clamp((y - y0) / (top - y0), 0, 1));
+      b.box(r * 2, top - y0, r * 2, { at: [0, (top + y0) / 2, 0], top: [0.72, 0.72], mat: 'pole', bev: r * 0.16 }); b.box(r * 1.62, r * 0.24, r * 1.62, { at: [0, top + r * 0.08, 0], mat: 'steel', bev: r * 0.06 });
+      const L = R / cos(a); arms(b, n, () => b.group([0, ya, 0], [-p.tilt, 0, 0], () => { b.box(t * 1.5, t * 2, L, { at: [0, 0, L / 2], mat: 'pole', bev: t * 0.2 }); b.box(t * 2.1, t * 2.7, r * 0.5, { at: [0, 0, r * 0.9], mat: 'steel', bev: t * 0.15 }); }));
+      for (let i = 0; i < n; i++) head(b, i, n, R, h, p.tilt, () => slim(b, q, p, s, t)); return { rad, free: [c, ya - r * 1.6], square: true };
+    },
+    solar(b, p, y0, q) {
+      const { h, heads: n, size: s } = p, r = (0.055 + 0.006 * h) * p.thick, a = p.tilt * PI / 180, R = p.reach, ya = h - R * Math.tan(a), t = min(r * 0.6, 0.036 * s), c = steelFoot(b, r, y0, h), w = 1.15 * s, l = 0.68 * s, lean = 30, up = l / 2 * sin(lean * PI / 180), top = max(h, ya) + 0.2 * s + up, rad = y => r * lerp(1, 0.7, clamp((y - y0) / (top - y0), 0, 1)), m = b.seg(18, 10);
+      b.cyl(r, top - y0, m, { r2: r * 0.7, at: [0, (top + y0) / 2, 0], mat: 'pole', bev: 0 }); const L = R / cos(a); arms(b, n, () => b.group([0, ya, 0], [-p.tilt, 0, 0], () => b.cyl(t, L, b.seg(12, 7), { at: [0, 0, L / 2], rot: [90, 0, 0], mat: 'pole', bev: 0 }))); b.cyl(rad(ya) * 1.35, t * 4, m, { at: [0, ya, 0], mat: 'steel', bev: r * 0.1 });
+      for (let i = 0; i < n; i++) head(b, i, n, R, h, p.tilt, () => slim(b, q, p, s, t));
+      b.cyl(r * 0.95, 0.09 * s, m, { at: [0, top - 0.02 * s, 0], mat: 'steel', bev: r * 0.1 }); b.moving('Panel', [0, top + 0.06 * s, 0], [lean - 90, 0, 0], () => { solarModule(b, q, w, l, 6); const z = -MODULE / 2 - 0.018 * s; for (const e of [1, -1]) b.box(0.035 * s, l * 0.8, 0.036 * s, { at: [e * w * 0.2, 0, z], mat: 'steel', bev: 0.004 * s }); b.box(w * 0.5, 0.06 * s, 0.03 * s, { at: [0, 0, z - 0.03 * s], mat: 'steel', bev: 0.004 * s }); });
+      const yb = lerp(c, ya, 0.72), H = 0.42 * s, z = -rad(yb) - 0.09 * s; b.box(0.27 * s, H, 0.16 * s, { at: [0, yb, z], mat: 'case', bev: 0.012 * s }); b.box(0.3 * s, 0.02 * s, 0.19 * s, { at: [0, yb + H / 2, z], mat: 'case', bev: 0.004 * s }); // battery box on the back
+      for (const e of [1, -1]) b.cyl(rad(yb) * 1.08 + 0.004, 0.03 * s, m, { at: [0, yb + e * H * 0.3, 0], mat: 'steel', bev: 0 }); b.group([0, yb, z - 0.08 * s], [0, 180, 0], () => { b.box(0.22 * s, H * 0.84, 0.012 * s, { mat: 'case', tint: 1, bev: 0.004 * s }); b.box(0.018 * s, 0.05 * s, 0.02 * s, { at: [0.08 * s, 0, 0.012 * s], mat: 'dark', bev: 0 }); PS.mark(b, 'bolt', 0.11 * s, { at: [-0.02 * s, H * 0.18, 0.008 * s], mat: 'sign' }); });
+      const x = 0.05 * s, zr = y => -rad(y) - 0.012 * s; b.sweep(rounded(b, [[x, yb + H / 2 - 0.01, z], [x, yb + H / 2 + 0.12 * s, z], [0, yb + H / 2 + 0.25 * s, zr(yb)], [0, top - 0.12 * s, zr(top)], [0, top + 0.03 * s, zr(top) - 0.03 * s]], 0.1 * s), 0.009 * s, b.seg(6, 4), { mat: 'dark', up: [1, 0, 0] });
+      return { rad, free: [c, min(yb - H * 0.7, ya - 0.1)] };
+    },
+    lantern(b, p, y0, q) {
+      const { heads: n, size: s, thick: k } = p, yt = p.h - 0.675 * s, H = yt - y0, u = clamp(H / 3, 0.35, 1.5), m = b.seg(18, 10), fine = b.detail > 0, side = n > 1 ? max(1, n === 2 ? 2 : n - 1) : 0, crown = n !== 2, ys = n === 2 ? yt : yt - 0.5 * s, R = max(p.reach, 0.25 * s + 0.05), V = min(R, DROOP), P = l => l.map(v => [v[0] * k, y0 + v[1] * u].concat(v.slice(2)));
+      b.lathe(P([[0.175, 0], [0.175, 0.05, 1], [0.152, 0.07], [0.152, 0.4], [0.17, 0.42, 1], [0.17, 0.455, 1], [0.12, 0.52]]), 8, { phase: 22.5, mat: 'pole', convex: true, smooth: 25 }); if (fine) for (let i = 0; i < 8; i++) b.group([0, y0 + 0.235 * u, 0], [0, i * 45, 0], () => b.box(0.078 * k, 0.25 * u, 0.016 * k, { at: [0, 0, 0.14 * k], mat: 'pole', tint: 1, bev: 0.004 * k }));
+      b.lathe(P([[0.112, 0.5], [0.126, 0.54], [0.126, 0.57], [0.095, 0.62], [0.074, 0.78], [0.092, 0.81], [0.092, 0.84], [0.06, 0.88]]), m, { mat: 'pole', smooth: 45 });
+      const a = y0 + 0.86 * u, e = yt - 0.14 * u, rad = y => k * lerp(0.06, 0.04, clamp((y - a) / (e - a), 0, 1)), f = [8, 20, 32][b.detail]; b.lathe([[rad(a), a], [rad(e), e]], f, { mat: 'pole', smooth: fine ? 20 : 50, rFn: (t, y, r, i, j) => (fine && j % 2 ? r * 0.86 : r) }); // fluted shaft
+      const ring = (y, w) => b.lathe([[rad(y) * 0.95, y - w * 0.9], [rad(y) * 1.4, y - w * 0.35], [rad(y) * 1.4, y + w * 0.35], [rad(y) * 0.95, y + w * 0.9]], m, { mat: 'pole', smooth: 40 }), cap = (y, w) => b.lathe([[0.036 * k, y - 0.17 * u], [0.055 * k, y - 0.14 * u], [0.042 * k, y - 0.105 * u], [0.042 * k, y - 0.07 * u], [w, y - 0.02 * u, 1], [w, y]], m, { mat: 'pole', smooth: 40 });
+      const low = side ? ys - 0.3 * V : yt - 0.36 * u; ring(lerp(a, low, 0.42), 0.035 * u); cap(yt, 0.07 * k);
+      if (crown) b.moving(side ? 'LampTop' : 'Lamp', [0, yt, 0], [0, 0, 0], () => lantern(b, q, p, s)); else { b.lathe([[0.05 * k, yt], [0.03 * k, yt + 0.04 * u], [0.055 * k, yt + 0.09 * u], [0.055 * k, yt + 0.12 * u], [0.02 * k, yt + 0.17 * u], [0.012 * k, yt + 0.26 * u], [0, yt + 0.3 * u]], m, { mat: 'pole', smooth: 50 }); }
+      if (!side) { const y = yt - 0.3 * u, l = 0.24 * max(k, 0.8); b.cyl(0.013 * k, l * 2, b.seg(9, 6), { at: [0, y, 0], rot: [0, 0, 90], mat: 'pole', bev: 0 }); for (const s of [1, -1]) ball(b, 0.024 * k, { at: [s * l, y, 0], seg: 10, rings: 5, mat: 'pole' }); ring(y, 0.03 * u); } // bar to rest a ladder on
+      else {
+        const ya = ys - 0.14 * V, w = 0.02 * k, c = [8, 14, 26][b.detail]; ring(ya + 0.02 * V, 0.04 * u); ring(ys - 0.42 * V, 0.03 * u);
+        arms(b, side, () => {
+          b.sweep(rounded(b, [[0, ya + 0.02 * V, 0], [0, ya - 0.24 * V, R * 0.52], [0, ya - 0.12 * V, R], [0, ys + 0.004, R]], 0.4 * V), w, b.seg(10, 6), { mat: 'pole', up: [1, 0, 0] }); b.lathe([[w, ys - 0.05 * s], [0.055 * s, ys - 0.015 * s, 1], [0.055 * s, ys + 0.004 * s]], b.seg(14, 8), { at: [0, 0, R], mat: 'pole', smooth: 40 });
+          b.sweep(Array.from({ length: c + 1 }, (_, i) => { const t = i / c, g = (-150 + 560 * t) * PI / 180, r = V * lerp(0.2, 0.035, t); return [0, ys - 0.35 * V + sin(g) * r, V * 0.215 + cos(g) * r]; }), w * 0.62, b.seg(7, 4), { mat: 'pole', up: [1, 0, 0] }); // scroll
+        });
+        for (let i = 0; i < side; i++) { const g = yawOf(i, side) * PI / 180; b.moving('Lamp' + (i + 1), [sin(g) * R, ys, cos(g) * R], [0, yawOf(i, side), 0], () => lantern(b, q, p, s)); }
+      }
+      return { rad, free: [a, side ? ys - 0.7 * V : yt - 0.42 * u] };
+    },
+    globe(b, p, y0, q) {
+      const { heads: n, size: s, thick: k } = p, yt = p.h - 0.405 * s, u = clamp((yt - y0) / 3, 0.4, 1.4), m = b.seg(18, 10), side = n > 1 ? max(1, n === 2 ? 2 : n - 1) : 0, crown = n !== 2, ys = n === 2 ? yt : yt - 0.36 * s, R = max(p.reach, 0.21 * s + 0.05 * k), V = min(R, DROOP), rad = y => k * lerp(0.055, 0.04, clamp((y - y0) / (yt - y0), 0, 1)), ring = (y, w) => b.cyl(rad(y) * 1.3, w, m, { at: [0, y, 0], mat: 'pole', bev: w * 0.25 });
+      b.lathe([[0.15, 0], [0.15, 0.03, 1], [0.128, 0.05], [0.112, 0.1], [0.075, 0.3], [0.068, 0.42], [0.08, 0.44, 1], [0.08, 0.475, 1], [0.05, 0.5]].map(v => [v[0] * k, y0 + v[1] * u].concat(v.slice(2))), m, { mat: 'pole', smooth: 40 }); for (let i = 0; i < 4; i++) { const g = PI / 2 * (i + 0.5); b.stud(0.014 * k, [sin(g) * 0.137 * k, y0 + 0.042 * u, cos(g) * 0.137 * k], 'y', { mat: 'bolt' }); }
+      const tip = crown ? yt : ys - 0.2 * V; b.cyl(rad(y0), tip - y0, m, { r2: rad(tip), at: [0, (tip + y0) / 2, 0], mat: 'pole', bev: 0 });
+      if (crown) { ring(yt - 0.05 * u, 0.03 * u); b.moving(side ? 'LampTop' : 'Lamp', [0, yt, 0], [0, 0, 0], () => opal(b, q, p, s)); }
+      if (side) {
+        const ya = ys - 0.42 * V, w = 0.022 * k; ring(ya, 0.09 * u); if (!crown) ball(b, rad(tip) * 1.25, { at: [0, tip, 0], seg: 14, mat: 'pole' }); arms(b, side, () => b.sweep(rounded(b, [[0, ya, 0], [0, ya, R], [0, ys + 0.01, R]], 0.4 * V), w, b.seg(10, 6), { mat: 'pole', up: [1, 0, 0] }));
+        for (let i = 0; i < side; i++) { const g = yawOf(i, side) * PI / 180; b.moving('Lamp' + (i + 1), [sin(g) * R, ys, cos(g) * R], [0, yawOf(i, side), 0], () => opal(b, q, p, s)); }
+      }
+      return { rad, free: [y0 + 0.5 * u, side ? ys - 0.55 * V : yt - 0.1 * u] };
+    },
+    wood(b, p, y0, q) {
+      const { h, reach: R, heads: n, size: s } = p, r = (0.075 + 0.006 * h) * p.thick, top = h + (p.cross ? 0.95 : 0.45), k = r / 0.12, rad = y => r * lerp(1, 0.74, y / top), m = b.seg(16, 9), g = [4, 8, 14][b.detail], seed = q.range(0, 99), bark = (t, y) => 1 + 0.05 * PS.noise(sin(t) * 1.6, y * 0.7 + seed, cos(t) * 1.6, 3);
+      b.lathe(Array.from({ length: g + 1 }, (_, i) => [rad(top * i / g), top * i / g]), m, { mat: 'wood', smooth: 40, rFn: (t, y, v) => v * bark(t, y) }); b.lathe([[rad(top) * 1.1, top - 0.05], [rad(top) * 1.1, top + 0.006, 1], [0, top + 0.05]], m, { mat: 'steel', smooth: 30 });
+      if (b.detail) for (let i = 0, c = round(top * [0, 1.6, 3][b.detail]); i < c; i++) { // each crack stays on one flat facet of the pole
+        const e = floor(q.next() * g), st = top / g, j = floor(q.next() * m), t = 0.007 * k * q.range(0.7, 1.3), l = st * q.range(0.35, 0.8), u = (y, d) => { const a = PI * 2 * (j + d) / m, v = rad(y) * bark(a, y); return [sin(a) * v, y, cos(a) * v]; }, A = u(e * st, 0), B = u(e * st, 1), C = u(e * st + st, 0), D = u(e * st + st, 1), mid = PS.mul(PS.add(PS.add(A, B), PS.add(C, D)), 0.25), Z = PS.norm(PS.cross(PS.sub(B, A), PS.sub(C, A)));
+        const tilt = Math.asin(-Z[1]) * 180 / PI, yaw = Math.atan2(Z[0], Z[2]) * 180 / PI; b.crack([[0, -l / 2], [t, -l * 0.1], [t * 0.2, l / 2], [-t, l * 0.15]], { at: PS.add(mid, PS.mul(Z, 0.0025)), rot: [tilt, yaw, 0], mat: 'woodDark' });
+      }
+      for (const y of [h - 0.22, h + 0.3]) b.cyl(rad(y) * 1.07, 0.045, m, { at: [0, y, 0], mat: 'steel', bev: 0 }); const w = 0.021 * max(s, 0.7), drop = 0.12 * s + 0.05;
+      arms(b, n, () => { b.sweep(rounded(b, [[0, h - 0.22, rad(h) * 0.8], [0, h + drop, R * 0.45], [0, h + drop, R], [0, h, R]], 0.16 * s), w, b.seg(10, 6), { mat: 'steel', up: [1, 0, 0] }); if (R > 0.45) b.sweep([[0, h + 0.3, rad(h)], [0, h + drop + w * 0.6, R * 0.72]], w * 0.42, b.seg(6, 4), { mat: 'steel' }); for (const y of [h - 0.22, h + 0.3]) b.box(0.07 * k, 0.12, 0.025, { at: [0, y, rad(y) * 1.07], mat: 'steel', bev: 0.004 }); });
+      for (let i = 0; i < n; i++) head(b, i, n, R, h, 0, () => dish(b, q, p, s));
+      if (p.cross) {
+        const y = top - 0.24, L = 0.95, z = rad(y) + 0.05; b.plank(L * 2, 0.115, 0.1, { at: [0, y, z], mat: 'wood', chips: false }); for (const e of [1, -1]) { strut(b, [e * L * 0.55, y - 0.03], [0, y - 0.42], 0.022, z - 0.055, 'steel'); for (const x of [0.42, 0.9]) b.group([e * L * x, y + 0.055, z], null, () => { b.cyl(0.011, 0.08, 6, { at: [0, 0.03, 0], mat: 'steel', bev: 0 }); b.lathe([[0.03, 0.045], [0.043, 0.055, 1], [0.043, 0.075], [0.026, 0.085], [0.036, 0.1, 1], [0.036, 0.118], [0.022, 0.128], [0.028, 0.145], [0.016, 0.162]], b.seg(14, 8), { mat: 'insul', smooth: 35 }); }); }
+        b.cyl(0.024, 0.02, 6, { at: [0, y, z + 0.055], rot: [90, 0, 0], mat: 'bolt', bev: 0, smooth: 25 });
+      }
+      const yb = y0 + clamp((h - y0) * 0.24, 0.45, 1.7), H = 0.3, zb = rad(yb) + 0.05; b.box(0.2, H, 0.12, { at: [0, yb, zb], mat: 'case', bev: 0.01 }); b.box(0.16, H * 0.82, 0.014, { at: [0, yb, zb + 0.062], mat: 'case', tint: 1, bev: 0.004 }); PS.mark(b, 'bolt', 0.1, { at: [0, yb + 0.02, zb + 0.071], mat: 'sign' }); b.box(0.02, 0.045, 0.02, { at: [0.055, yb - 0.05, zb + 0.074], mat: 'dark', bev: 0 });
+      const y1 = h - 0.28; if (y1 - yb > 0.4) { const zc = y => rad(y) * 1.03 + 0.012; b.sweep([[0, yb + H / 2 - 0.01, zc(yb)], [0, y1, zc(y1)]], 0.014, b.seg(7, 5), { mat: 'dark', up: [1, 0, 0] }); for (let y = yb + H / 2 + 0.3; y < y1 - 0.1; y += 0.85) b.box(0.06, 0.022, 0.032, { at: [0, y, zc(y)], mat: 'steel', bev: 0.003 }); }
+      return { rad: y => rad(y) * 1.03, free: [yb + H / 2 + 0.06, h - 0.4], pegs: true };
+    },
+    flood(b, p, y0, q) {
+      const { h, heads: n, size: s } = p, r = (0.055 + 0.006 * h) * p.thick, m = b.seg(18, 10), t = 0.045 * s, spin = 0.25 * s, yb = h - spin, c = steelFoot(b, r, y0, h), rad = y => r * lerp(1, 0.6, clamp((y - y0) / (yb - y0), 0, 1)), gap = 0.6 * s, L = max(gap * n, 0.5 * s), z = rad(yb) + t;
+      b.cyl(r, yb + t * 2 - y0, m, { r2: r * 0.6, at: [0, (yb + t * 2 + y0) / 2, 0], mat: 'pole', bev: 0 }); b.cyl(r * 0.68, t * 0.5, m, { at: [0, yb + t * 2.2, 0], mat: 'steel', bev: 0 });
+      b.box(L, t * 2, t * 2, { at: [0, yb - t, z], mat: 'steel', bev: t * 0.2 }); b.box(rad(yb) * 3, t * 3.4, t * 0.5, { at: [0, yb - t, z + t * 1.1], mat: 'steel', bev: t * 0.1 }); for (const e of [1, -1]) for (const f of [1, -1]) b.stud(t * 0.32, [e * rad(yb) * 1.2, yb - t + f * t * 1.25, z + t * 1.35], 'z', { mat: 'bolt' });
+      if (n > 1) for (const e of [1, -1]) strut(b, [e * L * 0.36, yb - t * 1.6], [e * rad(yb) * 0.5, yb - L * 0.3], t * 0.8, rad(yb) * 0.6, 'steel');
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * gap; b.group([x, h, z], null, () => { for (const e of [1, -1]) b.box(0.014 * s, spin + 0.03 * s, 0.045 * s, { at: [e * 0.254 * s, -spin / 2 + 0.015 * s, 0], mat: 'steel', bev: 0.003 * s }); b.box(0.522 * s, 0.014 * s, 0.045 * s, { at: [0, 0.007 * s - spin, 0], mat: 'steel', bev: 0.003 * s }); });
+        b.moving(n > 1 ? 'Lamp' + (i + 1) : 'Lamp', [x, h, z], [p.aim, 0, 0], () => flood(b, q, p, s));
+      }
+      return { rad, free: [c, yb - L * 0.32], pegs: true };
+    }
+  };
+  /* Hanging cloth on two rods, on the side away from the first lamp. */
+  const banner = (b, p, G) => {
+    const [y0, y1] = G.free, H = clamp(p.h * 0.17, 0.5, 1.4), h = min(H, (y1 - y0) * 0.75); if (h < 0.3) return; const w = h * 0.42, top = min(y1 - 0.05, max(p.h * 0.64, y0 + h + 0.1)), r = G.rad(top - h), x0 = r + 0.05, t = 0.003, k = h / 1.2;
+    for (const y of [top, top - h]) { b.cyl(0.011 * max(k, 0.7), w + x0 + 0.03, b.seg(8, 5), { at: [-(w + x0 + 0.03) / 2, y, 0], rot: [0, 0, 90], mat: 'steel', bev: 0 }); ball(b, 0.02 * max(k, 0.7), { at: [-(w + x0 + 0.04), y, 0], seg: 9, rings: 5, mat: 'steel' }); const R = G.rad(y); if (G.square) b.box(R * 2.2, 0.05, R * 2.2, { at: [0, y, 0], mat: 'steel', bev: 0.004 }); else b.cyl(R * 1.14, 0.05, b.seg(16, 9), { at: [0, y, 0], mat: 'steel', bev: 0.004 }); }
+    PS.sheet(b, 4 + b.detail * 2, 12, (u, v, s) => [lerp(-x0 - w, -x0, u), top - h + v * h, sin(u * 5 + v * 4) * 0.018 * k * sin(v * PI) + s * t], { mat: 'banner', slot: (i, j) => (j === 1 || j === 10 ? 'banner2' : 'banner') });
+  };
+  prop({
+    id: 'streetlight', name: 'Street light', cat: 'Industrial', style: { wonk: 0, wear: 0.3, grad: 0.3, edge: 0.4 },
+    params: [S('type', 'Type', seven, 'road'), R('h', 'Height', 2, 16, 0.1, 6, 'm'), R('heads', 'Lamps', 1, 4, 1, 1), Object.assign(R('reach', 'Arm length', 0.2, 4, 0.05, 1.8, 'm'), { when: p => p.type !== 'flood' && !(topped(p) && p.heads < 2) }), R('thick', 'Pole thickness', 0.6, 1.8, 0.05, 1, '×'), R('size', 'Lamp size', 0.6, 2, 0.05, 1, '×'),
+      on(R('tilt', 'Lamp tilt', -10, 30, 1, 5, '°'), 'road', 'led', 'solar'), on(R('aim', 'Aim down', 0, 90, 1, 35, '°'), 'flood'), on(T('cross', 'Crossbar with insulators', true), 'wood'), on(T('steps', 'Climbing steps', true), 'wood', 'flood'), T('footing', 'Concrete footing', true), Object.assign(T('bands', 'Warning bands', false), { when: p => !topped(p) }), T('banner', 'Banner', false), T('broken', 'Broken', false), Object.assign(T('on', 'Switched on', true), { when: p => !p.broken })],
+    looks: { type: {
+      road: { params: { h: 6 } }, led: { colors: { pole: '#444f57', case: '#39434a', light: '#e6f4ff' }, params: { h: 5, reach: 1.1 } }, solar: { colors: { pole: '#dadfdf', case: '#e4e7e4', light: '#e6f4ff' }, params: { h: 4.5, reach: 0.9 } }, flood: { colors: { light: '#fff3cf' }, params: { h: 8, heads: 3 } },
+      lantern: { colors: { pole: '#2b4a40', case: '#2b4a40' }, params: { h: 3.8, reach: 0.5, footing: false } }, globe: { colors: { pole: '#38444d', case: '#38444d', light: '#fff0c9' }, params: { h: 3.4, reach: 0.45, footing: false } }, wood: { colors: { case: '#8d989b' }, params: { h: 5, reach: 1.1, footing: false } }
+    } },
+    colors: { pole: ['Pole', '#8b979d', 0.45, 0.6], case: ['Lamp housing', '#69757c', 0.5, 0.4], light: ['Light', '#ffdf8e', 0.3, 0, 2], off: ['Glass, off', '#cfdadb', 0.15], steel: ['Brackets', '#717e86', 0.4, 0.7], concrete: ['Concrete', '#aaa79d', 0.95], shade: ['Lamp shade', '#2f7a62', 0.4, 0.15], inside: ['Reflector', '#f3f1e6', 0.6], wood: ['Wood', '#8a6446', 0.9], woodDark: ['Wood cracks', '#523724', 0.95], insul: ['Insulators', '#7d3f2c', 0.25], sign: ['Warning signs and bands', '#f4b52d', 0.6], banner: ['Banner', '#b5382f', 0.9], banner2: ['Banner pattern', '#f0dfb4', 0.9], cell: ['Solar cells', '#1d4c93', 0.22, 0.15], cell2: ['Lighter cells', '#2660ad', 0.22, 0.15], grid: ['Lines between cells', '#b9cbdb', 0.4, 0.2], frame: ['Panel frame', '#d3d9dc', 0.35, 0.7], back: ['Panel back', '#eceee9', 0.7], feed: ['Dead lamp', '#c9a24a', 0.6], dark: ['Cables and dark parts', '#2b3136', 0.8], bolt: ['Bolts', '#c5ccd0', 0.3, 0.8] },
+    make(b, p) {
+      p.h = max(p.h, least(p)); const q = b.fork(), y0 = p.footing ? clamp(p.h * 0.045, 0.12, 0.45) : 0, n = b.seg(20, 12), r = (0.055 + 0.006 * p.h) * p.thick; b.foot = [0, 0]; // the pole, not the middle of its arms, marks the spot
+      if (p.footing) { const R = topped(p) ? 0.2 * p.thick : p.type === 'wood' ? (0.075 + 0.006 * p.h) * p.thick * 1.9 : r * 3.5; b.lathe([[R * 1.08, 0], [R, y0 - R * 0.1], [R * 0.92, y0]], n, { mat: 'concrete', convex: true, smooth: 35 }); }
+      const G = POLE[p.type](b, p, y0, q), [lo, hi] = G.free; let y = lo + 0.12;
+      if (p.bands && !topped(p)) { const t = min(clamp(p.h * 0.02, 0.05, 0.16), (hi - lo) * 0.12); for (let i = 0; i < 5; i++, y += t) { const r = G.rad(y) + 0.004, mat = i % 2 ? 'dark' : 'sign'; if (G.square) b.box(r * 2, t, r * 2, { at: [0, y + t / 2, 0], mat, bev: 0 }); else b.cyl(r, t, n, { at: [0, y + t / 2, 0], mat, bev: 0 }); } }
+      if (G.pegs && p.steps) pegs(b, max(y + 0.1, min(2.4, p.h * 0.4)), hi, G.rad); if (p.banner) banner(b, p, G);
+    }
   });
 }
 

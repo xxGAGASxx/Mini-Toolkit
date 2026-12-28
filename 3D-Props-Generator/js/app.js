@@ -87,7 +87,7 @@ const retune = (d, was) => {
 };
 const pShape = () => {
   const d = defOf(S.id), rows = d.params.map(p => {
-    const get = () => S.params[p.id], set = v => { S.params[p.id] = v; };
+    const get = () => S.params[p.id], set = v => { S.params[p.id] = v; sync(); }; // a slider may show or hide other controls
     if (p.type === 'range') return range(d.looks ? Object.assign({}, p, { def: PS.defaults(d, S.params).params[p.id] }) : p, get, set); const now = v => { const look = d.looks && d.looks[p.id], was = look && PS.defaults(d, S.params); set(v); if (look) retune(d, was); rebuild(p.id === 'plan' || !!look); if (look) { pShape(); pColor(); $('c-' + p.id).focus(); } else sync(); commit(); };
     return p.type === 'bool' ? toggle(p.id, p.label, get, now) : pick(p.id, p.label, p.opts, get, now);
   });
