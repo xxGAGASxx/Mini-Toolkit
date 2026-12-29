@@ -154,7 +154,7 @@ prop({
 });
 
 prop({
-  id: 'trashcan', name: 'Trash can', cat: 'Furniture', style: { taper: 0.05 },
+  id: 'trashcan', name: 'Trash can', cat: 'Industrial', style: { taper: 0.05 },
   params: [R('h', 'Height', 0.4, 1.3, 0.05, 0.8, 'm'), R('r', 'Radius', 0.15, 0.5, 0.01, 0.3, 'm'), R('flutes', 'Flutes', 0, 28, 1, 14), R('open', 'Lid moved', 0, 1, 0.05, 0.15), T('handles', 'Handles', true), R('dents', 'Dents', 0, 1, 0.05, 0.4)],
   colors: { body: ['Can', '#a3adb3', 0.4, 0.8], hoop: ['Hoops', '#7f8a91', 0.4, 0.8], lid: ['Lid', '#b3bcc1', 0.4, 0.8], inner: ['Inside', '#3a4145', 0.9] },
   make(b, p) {
