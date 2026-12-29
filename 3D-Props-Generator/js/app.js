@@ -226,14 +226,14 @@ $('roll').onclick = roll; $('wild').onclick = wild; $('undo').onclick = () => ju
 $('seed').onchange = () => { S.seed = PS.clamp(Math.round(+$('seed').value) || 1, 1, 99999); $('seed').value = S.seed; rebuild(); commit(); };
 seg($('format'), 'fmt', { glb: 'GLB', fbx: 'FBX' }, () => out.format, v => { out.format = v; store(); pExport(); foot(); });
 const press = (id, on) => $(id).setAttribute('aria-pressed', on);
-const V = { wire: () => { view.o.wire = !view.o.wire; press('v-wire', view.o.wire); }, clay: () => mode(1), normals: () => mode(2), grid: () => { view.o.grid = !view.o.grid; press('v-grid', view.o.grid); }, spin: () => { spin = !spin; press('v-spin', spin); }, frame: () => { const g = view.goal; g.yaw = 0.62; g.pitch = 0.36; const t = Math.PI * 2; view.cam.yaw = ((view.cam.yaw - g.yaw) % t + t * 1.5) % t - t / 2 + g.yaw; view.frame(false, 1.22); } };
-const mode = m => { view.o.mode = view.o.mode === m ? 0 : m; press('v-clay', view.o.mode === 1); press('v-normals', view.o.mode === 2); };
+const V = { wire: () => { view.o.wire = !view.o.wire; press('v-wire', view.o.wire); }, clay: () => mode(1), normals: () => mode(2), unlit: () => mode(3), grid: () => { view.o.grid = !view.o.grid; press('v-grid', view.o.grid); }, spin: () => { spin = !spin; press('v-spin', spin); }, frame: () => { const g = view.goal; g.yaw = 0.62; g.pitch = 0.36; const t = Math.PI * 2; view.cam.yaw = ((view.cam.yaw - g.yaw) % t + t * 1.5) % t - t / 2 + g.yaw; view.frame(false, 1.22); } };
+const mode = m => { view.o.mode = view.o.mode === m ? 0 : m; press('v-clay', view.o.mode === 1); press('v-normals', view.o.mode === 2); press('v-unlit', view.o.mode === 3); };
 for (const k in V) $('v-' + k).onclick = () => { if (view) { V[k](); draw(); } };
 const tabs = [...document.querySelectorAll('[role=tab]')]; tabs.forEach((t, i) => { t.onclick = () => tabs.forEach(o => { const on = o === t; o.setAttribute('aria-selected', on); o.tabIndex = on ? 0 : -1; $(o.getAttribute('aria-controls')).hidden = !on; }); t.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.click(); n.focus(); } }; });
 addEventListener('keydown', e => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox' && e.target.type !== 'radio';
   if ((e.ctrlKey || e.metaKey) && !typing) { const k = e.key.toLowerCase(); if (k === 'z') { e.preventDefault(); e.shiftKey ? jump(future, past) : jump(past, future); } else if (k === 'y') { e.preventDefault(); jump(future, past); } return; }
-  if (typing || e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === 'r') return e.shiftKey ? wild() : roll(); const m = { w: 'wire', c: 'clay', n: 'normals', g: 'grid', t: 'spin', f: 'frame' }[k]; if (m && view) { V[m](); draw(); }
+  if (typing || e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === 'r') return e.shiftKey ? wild() : roll(); const m = { w: 'wire', c: 'clay', n: 'normals', u: 'unlit', g: 'grid', t: 'spin', f: 'frame' }[k]; if (m && view) { V[m](); draw(); }
 });
 
 library(); theme(); marks(); refresh(true); store(); thumbs();

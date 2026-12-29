@@ -20,7 +20,9 @@ ${COMMON}
 vec3 env(vec3 d, float r){ float t=d.y*.5+.5; vec3 c=mix(vec3(.30,.27,.27),vec3(.60,.68,.80),smoothstep(.15-r*.3,.75+r*.3,t));
   c+=vec3(1.5,1.4,1.25)*smoothstep(.55-r*.5,.95,dot(d,normalize(vec3(-.55,.6,.6))))*(1.-r*.6); c+=vec3(.7,.85,1.)*smoothstep(.6-r*.4,.95,dot(d,normalize(vec3(.9,.25,-.3))))*(1.-r*.6); return c; }
 vec3 tone(vec3 c){ float x=min(c.r,min(c.g,c.b)), k=x<.08?x-6.25*x*x:.04; c-=k; float p=max(c.r,max(c.g,c.b)); if(p<.76) return c; float d=.24, n=1.-d*d/(p+d-.76); c*=n/p; float g=1.-1./(.15*(p-n)+1.); return mix(c,vec3(n),g); }
+vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)); }
 void main(){
+  if(uMode==3){ o=vec4(srgb(vC),1.); return; } // unlit: material x vertex color, nothing else
   vec3 N=normalize(vN), V=normalize(uEye-vP); if(uMode==2){ o=vec4(N*.5+.5,1.); return; }
   vec3 A=uMode==1?vec3(.55):vC; float R=uMode==1?.8:max(vM.x,.08), M=uMode==1?0.:vM.y;
   float rot=ign(gl_FragCoord.xy), nl=max(dot(N,uLight),0.);
@@ -33,7 +35,7 @@ void main(){
   vec3 F=F0+(1.-F0)*pow(1.-max(dot(H,V),0.),5.), Fv=F0+(max(vec3(1.-R),F0)-F0)*pow(1.-nv,5.);
   vec3 c=A*(1.-M)*(amb+key/3.1416*1.35+rim*.5)+D*G*F*key+Fv*env(reflect(-V,N),R)*mix(1.,.45,R)*ao*1.15;
   if(uMode==0) c+=vC*vM.z*.9;
-  c=tone(c); o=vec4(mix(c*12.92,1.055*pow(max(c,1e-5),vec3(1./2.4))-.055,step(.0031308,c)),1.); }`;
+  o=vec4(srgb(tone(c)),1.); }`;
 const GVS = `#version 300 es
 layout(location=0) in vec3 aP; uniform mat4 uVP, uKey, uSky; uniform float uR; uniform vec3 uC; out vec3 vP; out vec4 vK, vS;
 void main(){ vP=vec3(aP.x*uR+uC.x,0.,aP.z*uR+uC.z); vec4 p=vec4(vP,1.); vK=uKey*p; vS=uSky*p; gl_Position=uVP*p; }`;

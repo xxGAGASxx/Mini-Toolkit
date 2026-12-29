@@ -133,7 +133,7 @@ select option { background: var(--panel); color: var(--ink); }
   #library header { width: 132px; } h1 { font-size: 19px; }
   .prop { width: 68px; }
   #facts { left: 14px; top: 10px; font-size: 13px; } #facts h2 { font-size: 22px; margin-bottom: 2px; } #mats { display: none; }
-  #viewbar { right: 8px; top: 8px; } #v-normals, #v-clay, #v-grid { display: none; }
+  #viewbar { right: 8px; top: 8px; } #v-normals, #v-unlit, #v-clay, #v-grid { display: none; }
   .bar button { font-size: 13px; padding: 0 7px; } #editbar { gap: 0; } #editbar button { flex: none; padding: 0 6px; } #seed { width: 54px; height: 34px; margin-left: 2px; padding: 0 2px; } #editbar { bottom: 8px; } #toast { bottom: 62px; }
   #tabs { padding-top: 4px; } #pages { padding-top: 6px; } #panel footer { padding: 8px 14px 10px; }
 }
