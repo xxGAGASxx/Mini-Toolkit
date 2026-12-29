@@ -18,6 +18,7 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/props-*.js` | The prop generators. A prop's `cat` decides its library section; the sections are listed in `PS.cats` in `props-common.js` |
 | `js/props-buildings.js` | The first buildings, and the doors, windows, ladders and lattices that `props-power.js` and `props-military.js` share (`PS.building`) |
 | `js/nature-kit.js` | Pieces the Nature props are built from: weathered stone, bark, moss, leaves, blades (`PS.nature`) |
+| `js/props-grounds.js` | Modular ground blocks, a surface on soil on rock, and the layered walls and paving they share |
 | `js/vehicle-kit.js` | Pieces the Vehicles props are built from: body shell with wheel arches, windows and lettering that follow the body, wheels, lamps, truck frame (`PS.vehicle`) |
 | `js/export-glb.js` | glTF 2.0 binary writer |
 | `js/export-fbx.js` | FBX 7.4 binary writer |
@@ -56,6 +57,11 @@ PS.prop({
 
 For a wall or fence, add `...PS.PLAN` to `params` and build it through `PS.run()` (see
 `js/props-walls.js`) to get the straight, corner and arc layouts.
+
+The Grounds props are pieces of a set. Pick a Piece (whole block, end, middle, edge, corner or center): its finished
+sides show the layers, its joined sides are cut flat. Pieces fit when their width, layer, relief, detail and brick settings
+agree; the seed and the length may differ. The base pivot is the middle of the piece, not of the grass that hangs over it,
+so they snap to a grid. Back sides are front pieces turned by 180°.
 
 A select can bring its own defaults, as the species of a tree does. List them in `looks`; settings the
 user has not touched follow the choice:
