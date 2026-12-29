@@ -174,7 +174,7 @@ const run = async () => {
   b.disabled = false; foot();
 };
 const savePNG = async () => {
-  const c = document.createElement('canvas'); c.width = c.height = 1024; const v = new PS.Viewer(c, { keep: true, clear: true, grid: false, floor: false }); v.setModel(PS.compile(model, { color: out.color }), model); v.goal.yaw = view.goal.yaw; v.goal.pitch = view.goal.pitch; v.frame(true); v.render();
+  const c = document.createElement('canvas'); c.width = c.height = 1024; const v = new PS.Viewer(c, { keep: true, clear: true, grid: false, floor: false, iso: view.o.iso }); v.setModel(PS.compile(model, { color: out.color }), model); v.goal.yaw = view.goal.yaw; v.goal.pitch = view.goal.pitch; v.frame(true); v.render();
   const blob = await new Promise(r => c.toBlob(r, 'image/png')); v.gl.getExtension('WEBGL_lose_context').loseContext(); if (await save(S.id + '_' + S.seed + '.png', hosted ? await blob.arrayBuffer() : blob, 'image/png')) toast('Saved a 1024 px PNG with a clear background');
 };
 const foot = () => { $('export').textContent = 'Export ' + ({ one: out.format.toUpperCase(), all: 'all props' }[out.what] || out.what.slice(1) + ' variations'); $('note').textContent = hosted && out.what === 'one' ? 'Saved inside a .zip on this page.' : ''; };
@@ -226,14 +226,21 @@ $('roll').onclick = roll; $('wild').onclick = wild; $('undo').onclick = () => ju
 $('seed').onchange = () => { S.seed = PS.clamp(Math.round(+$('seed').value) || 1, 1, 99999); $('seed').value = S.seed; rebuild(); commit(); };
 seg($('format'), 'fmt', { glb: 'GLB', fbx: 'FBX' }, () => out.format, v => { out.format = v; store(); pExport(); foot(); });
 const press = (id, on) => $(id).setAttribute('aria-pressed', on);
-const V = { wire: () => { view.o.wire = !view.o.wire; press('v-wire', view.o.wire); }, clay: () => mode(1), normals: () => mode(2), unlit: () => mode(3), grid: () => { view.o.grid = !view.o.grid; press('v-grid', view.o.grid); }, spin: () => { spin = !spin; press('v-spin', spin); }, frame: () => { const g = view.goal; g.yaw = 0.62; g.pitch = 0.36; const t = Math.PI * 2; view.cam.yaw = ((view.cam.yaw - g.yaw) % t + t * 1.5) % t - t / 2 + g.yaw; view.frame(false, 1.22); } };
-const mode = m => { view.o.mode = view.o.mode === m ? 0 : m; press('v-clay', view.o.mode === 1); press('v-normals', view.o.mode === 2); press('v-unlit', view.o.mode === 3); };
+const ISO = [Math.PI / 4, Math.atan(Math.SQRT1_2)]; let before = null; // before: the angles that the isometric view replaced
+const turn = (yaw, pitch) => { const g = view.goal, t = Math.PI * 2; g.yaw = yaw; g.pitch = pitch; view.cam.yaw = ((view.cam.yaw - yaw) % t + t * 1.5) % t - t / 2 + yaw; };
+const V = {
+  wire: () => { view.o.wire = !view.o.wire; press('v-wire', view.o.wire); }, grid: () => { view.o.grid = !view.o.grid; press('v-grid', view.o.grid); }, human: () => { view.o.human = !view.o.human; press('v-human', view.o.human); view.frame(false, 1.22); }, spin: () => { spin = !spin; press('v-spin', spin); },
+  lit: () => mode(0), unlit: () => mode(3), clay: () => mode(1), normals: () => mode(2),
+  frame: () => { turn(...(view.o.iso ? ISO : [0.62, 0.36])); view.frame(false, 1.22); },
+  iso: () => { const g = view.goal; view.o.iso = !view.o.iso; press('v-iso', view.o.iso); if (view.o.iso) { before = [g.yaw, g.pitch]; turn(...ISO); } else if (g.yaw === ISO[0] && g.pitch === ISO[1]) turn(...before); } // an angle picked meanwhile stays
+};
+const mode = m => { view.o.mode = view.o.mode === m ? 0 : m; ['lit', 'clay', 'normals', 'unlit'].forEach((k, i) => press('v-' + k, view.o.mode === i)); };
 for (const k in V) $('v-' + k).onclick = () => { if (view) { V[k](); draw(); } };
 const tabs = [...document.querySelectorAll('[role=tab]')]; tabs.forEach((t, i) => { t.onclick = () => tabs.forEach(o => { const on = o === t; o.setAttribute('aria-selected', on); o.tabIndex = on ? 0 : -1; $(o.getAttribute('aria-controls')).hidden = !on; }); t.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = tabs[(i + d + tabs.length) % tabs.length]; n.click(); n.focus(); } }; });
 addEventListener('keydown', e => {
   const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox' && e.target.type !== 'radio';
   if ((e.ctrlKey || e.metaKey) && !typing) { const k = e.key.toLowerCase(); if (k === 'z') { e.preventDefault(); e.shiftKey ? jump(future, past) : jump(past, future); } else if (k === 'y') { e.preventDefault(); jump(future, past); } return; }
-  if (typing || e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === 'r') return e.shiftKey ? wild() : roll(); const m = { w: 'wire', c: 'clay', n: 'normals', u: 'unlit', g: 'grid', t: 'spin', f: 'frame' }[k]; if (m && view) { V[m](); draw(); }
+  if (typing || e.altKey || e.ctrlKey || e.metaKey) return; const k = e.key.toLowerCase(); if (k === 'r') return e.shiftKey ? wild() : roll(); const m = { w: 'wire', g: 'grid', h: 'human', t: 'spin', l: 'lit', u: 'unlit', c: 'clay', n: 'normals', f: 'frame', i: 'iso' }[k]; if (m && view) { V[m](); draw(); }
 });
 
 library(); theme(); marks(); refresh(true); store(); thumbs();

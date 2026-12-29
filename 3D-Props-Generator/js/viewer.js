@@ -1,4 +1,5 @@
-/* WebGL2 viewer: orbit camera, two shadow maps (key light and open sky), wireframe, ground grid. */
+/* WebGL2 viewer: orbit camera, two shadow maps (key light and open sky), wireframe, ground grid,
+ * human silhouette for scale, and an optional projection without perspective (o.iso). */
 (function () {
 'use strict';
 const PS = globalThis.PS, { sub, cross, dot, norm, clamp } = PS;
@@ -62,6 +63,16 @@ const look = (e, t, up) => { const z = norm(sub(e, t)), x = norm(cross(up, z)), 
 const persp = (f, a, n, r) => { const t = 1 / Math.tan(f / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (r + n) / (n - r), -1, 0, 0, 2 * r * n / (n - r), 0]; };
 const ortho = (s, n, f) => [1 / s, 0, 0, 0, 0, 1 / s, 0, 0, 0, 0, 2 / (n - f), 0, 0, 0, (n + f) / (n - f), 1];
 
+/* Outline of a standing person, 1.8 m tall: the right half from the top of the head round the arm and leg to the crotch. */
+const HALF = [[0, 1.8], [0.04, 1.794], [0.068, 1.77], [0.08, 1.725], [0.076, 1.675], [0.062, 1.622], [0.047, 1.59], [0.048, 1.55], [0.075, 1.515], [0.14, 1.488], [0.195, 1.462], [0.225, 1.42], [0.238, 1.35], [0.243, 1.25], [0.25, 1.14], [0.262, 1.02], [0.268, 0.9], [0.28, 0.84], [0.277, 0.77], [0.262, 0.725], [0.243, 0.75], [0.236, 0.83], [0.226, 0.9], [0.212, 1.02], [0.2, 1.12], [0.188, 1.24], [0.176, 1.33],
+  [0.166, 1.25], [0.152, 1.13], [0.155, 1.05], [0.172, 0.95], [0.176, 0.85], [0.166, 0.68], [0.145, 0.5], [0.146, 0.38], [0.125, 0.2], [0.112, 0.09], [0.135, 0.035], [0.15, 0.008], [0.14, 0], [0.07, 0], [0.056, 0.02], [0.06, 0.09], [0.062, 0.2], [0.058, 0.36], [0.066, 0.5], [0.052, 0.66], [0.014, 0.82]];
+const HUMAN = { h: 1.8, w: 0.29, gap: 0.3 }; // height, half width, distance to the prop
+const person = () => { // triangles of the outline, rounded with a spline
+  const P = HALF.concat(HALF.slice(1).reverse().map(p => [-p[0], p[1]])).reverse(), n = P.length, O = [];
+  for (let i = 0; i < n; i++) { const [a, b, c, d] = [-1, 0, 1, 2].map(k => P[(i + k + n) % n]); for (let j = 0; j < 4; j++) { const t = j / 4, q = k => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t); O.push([q(0), Math.max(0, q(1)), 0]); } }
+  return PS.triangulate(O, O.map((_, i) => i)).flatMap(t => t.flatMap(i => O[i]));
+};
+
 class Viewer {
   constructor(canvas, o) {
     this.canvas = canvas; this.o = Object.assign({ mode: 0, wire: false, grid: true, bg: [[0.4, 0.6, 0.6], [0.2, 0.4, 0.4]], clear: false, shadow: 2048 }, o);
@@ -73,9 +84,9 @@ class Viewer {
     this.ground = prog(GVS, GFS); this.depth = prog(DVS, DFS); this.back = prog(BVS, BFS);
     const map = s => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, s, s, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { t, f, s }; };
     this.maps = [map(this.o.shadow), map(512)];
-    this.vao = gl.createVertexArray(); this.vbo = gl.createBuffer(); this.ibo = gl.createBuffer(); this.wao = gl.createVertexArray(); this.wbo = gl.createBuffer(); this.hao = gl.createVertexArray(); this.hbo = gl.createBuffer();
+    this.vao = gl.createVertexArray(); this.vbo = gl.createBuffer(); this.ibo = gl.createBuffer(); this.wao = gl.createVertexArray(); this.wbo = gl.createBuffer(); this.hao = gl.createVertexArray(); this.hbo = gl.createBuffer(); this.pao = gl.createVertexArray(); this.pbo = gl.createBuffer(); this.person = 0;
     gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 48, i * 12); } gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.ibo);
-    for (const [a, b] of [[this.wao, this.wbo], [this.hao, this.hbo]]) { gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); }
+    for (const [a, b] of [[this.wao, this.wbo], [this.hao, this.hbo], [this.pao, this.pbo]]) { gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); }
     this.gao = gl.createVertexArray(); gl.bindVertexArray(this.gao); const g = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, g); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0, -1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     this.count = 0; this.lines = 0; this.hull = 0; this.lo = [-1, 0, -1]; this.hi = [1, 1, 1];
   }
@@ -97,8 +108,11 @@ class Viewer {
     up(this.wbo, wires); up(this.hbo, hull); this.count = idx.length; this.lines = wires.length / 3; this.hull = hull.length / 3; this.lo = bounds.lo; this.hi = bounds.hi; this.dirty = true;
     return { verts: base, tris };
   }
+  /* The person stands at the left front corner of the prop. */
+  stand() { return [this.lo[0] - HUMAN.gap - HUMAN.w, 0, this.hi[2]]; }
   frame(instant, pad) {
-    const c = [0, 1, 2].map(k => (this.lo[k] + this.hi[k]) / 2), r = Math.hypot(...[0, 1, 2].map(k => this.hi[k] - this.lo[k])) / 2, a = this.canvas.width / this.canvas.height || 1;
+    let { lo, hi } = this; if (this.o.human) { const s = this.stand(); lo = [s[0] - HUMAN.w, Math.min(lo[1], 0), Math.min(lo[2], s[2] - HUMAN.w)]; hi = [hi[0], Math.max(hi[1], HUMAN.h), s[2] + HUMAN.w]; }
+    const c = [0, 1, 2].map(k => (lo[k] + hi[k]) / 2), r = Math.hypot(...[0, 1, 2].map(k => hi[k] - lo[k])) / 2, a = this.canvas.width / this.canvas.height || 1;
     this.goal.t = c; this.goal.dist = r / Math.sin(this.fov / 2 * Math.min(1, a)) * (pad || 1.08); if (instant) this.cam = JSON.parse(JSON.stringify(this.goal));
   }
   eye(c) { c = c || this.cam; return [c.t[0] + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, c.t[1] + Math.sin(c.pitch) * c.dist, c.t[2] + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist]; }
@@ -115,7 +129,10 @@ class Viewer {
   }
   render() {
     const gl = this.gl, o = this.o, W = this.canvas.width, H = this.canvas.height; if (!W || !H) return; if (this.dirty) this.shadows();
-    const e = this.eye(), vp = this.vp = m4(persp(this.fov, W / H, this.cam.dist * 0.02, this.cam.dist * 12 + 40), look(e, this.cam.t, [0, 1, 0]));
+    const cam = this.cam, r = Math.max(4, Math.hypot(this.hi[0] - this.lo[0], this.hi[2] - this.lo[2], this.hi[1]) * 2.2), far = r * 2 + Math.hypot(...cam.t); // r is the radius of the ground
+    /* Without perspective the picture is as high as it is at the target with it, and the eye is far off, so that all lines of sight are parallel. */
+    const e = this.eye(o.iso ? Object.assign({}, cam, { dist: 1e4 }) : cam), s = cam.dist * Math.tan(this.fov / 2), P = o.iso ? ortho(s, -far, far) : persp(this.fov, W / H, cam.dist * 0.02, cam.dist * 12 + 40); if (o.iso) P[0] *= H / W;
+    const vp = this.vp = m4(P, look(o.iso ? cam.t.map((x, i) => x + (e[i] - x) / 1e4) : e, cam.t, [0, 1, 0]));
     gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     this.maps.forEach((m, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, m.t); });
     if (!o.clear) { gl.useProgram(this.back.p); gl.depthMask(false); gl.uniform3fv(this.back.u.uA, o.bg[0]); gl.uniform3fv(this.back.u.uB, o.bg[1]); gl.uniform1f(this.back.u.uAsp, W / H); gl.bindVertexArray(this.gao); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true); }
@@ -125,7 +142,11 @@ class Viewer {
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     const line = (vao, n, c, thru) => { if (!n) return; gl.useProgram(this.depth.p); gl.uniformMatrix4fv(this.depth.u.uVP, false, vp); gl.uniform4fv(this.depth.u.uCol, c); if (thru) gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(vao); gl.drawArrays(gl.LINES, 0, n); gl.enable(gl.DEPTH_TEST); };
     if (o.wire) line(this.wao, this.lines, [0.02, 0.06, 0.08, 0.62]);
-    if (e[1] > 0 && o.floor !== false) { set(this.ground); const r = Math.max(4, Math.hypot(this.hi[0] - this.lo[0], this.hi[2] - this.lo[2], this.hi[1]) * 2.2); gl.uniform1f(this.ground.u.uR, r); gl.uniform1f(this.ground.u.uGrid, o.grid ? 1 : 0); gl.uniform3f(this.ground.u.uC, (this.lo[0] + this.hi[0]) / 2, 0, (this.lo[2] + this.hi[2]) / 2); gl.uniform3fv(this.ground.u.uInk, o.ink || [0.02, 0.08, 0.1]); gl.depthMask(false); gl.bindVertexArray(this.gao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.depthMask(true); }
+    if (e[1] > 0 && o.floor !== false) { set(this.ground); gl.uniform1f(this.ground.u.uR, r); gl.uniform1f(this.ground.u.uGrid, o.grid ? 1 : 0); gl.uniform3f(this.ground.u.uC, (this.lo[0] + this.hi[0]) / 2, 0, (this.lo[2] + this.hi[2]) / 2); gl.uniform3fv(this.ground.u.uInk, o.ink || [0.02, 0.08, 0.1]); gl.depthMask(false); gl.bindVertexArray(this.gao); gl.drawArrays(gl.TRIANGLES, 0, 6); gl.depthMask(true); }
+    if (o.human) { // a flat figure that always turns to the camera
+      if (!this.person) { const d = person(); this.person = d.length / 3; gl.bindBuffer(gl.ARRAY_BUFFER, this.pbo); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d), gl.STATIC_DRAW); }
+      const c = Math.cos(cam.yaw), n = Math.sin(cam.yaw); gl.useProgram(this.depth.p); gl.uniformMatrix4fv(this.depth.u.uVP, false, m4(vp, [c, 0, -n, 0, 0, 1, 0, 0, n, 0, c, 0, ...this.stand(), 1])); gl.uniform4fv(this.depth.u.uCol, [1, 1, 1, 0.82]); gl.bindVertexArray(this.pao); gl.drawArrays(gl.TRIANGLES, 0, this.person);
+    }
     if (o.hull) { line(this.hao, this.hull, [0.75, 1, 0.45, 0.95]); }
     gl.disable(gl.BLEND);
   }

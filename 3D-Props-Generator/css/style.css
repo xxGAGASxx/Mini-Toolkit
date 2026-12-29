@@ -56,7 +56,9 @@ h1 { font-size: 24px; font-weight: 800; line-height: 1; letter-spacing: -.02em; 
 .bar button[aria-pressed=true] { background: var(--teal); color: var(--onteal); }
 .bar button:disabled { opacity: .35; cursor: default; background: none; }
 .bar svg { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-#viewbar { right: 16px; top: 16px; max-width: calc(100% - 250px); justify-content: flex-end; }
+#viewbar { right: 16px; top: 16px; flex-direction: column; align-items: stretch; }
+#viewbar .set { display: flex; flex-wrap: wrap; gap: 2px; } #viewbar button { flex: 1 1 auto; white-space: nowrap; }
+@media (max-width: 1200px) and (min-width: 1021px), (max-width: 820px) { #viewbar { width: 184px; } #viewbar button { flex-basis: 40%; } #facts { max-width: calc(100% - 214px); } }
 #editbar { left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); justify-content: center; }
 #editbar label { padding-left: 10px; font-size: 14px; color: var(--soft); }
 #seed { width: 74px; height: 36px; border: 0; border-radius: 9px; background: var(--field); text-align: center; font-size: 16px; font-variant-numeric: tabular-nums; margin-left: 6px; }
@@ -124,16 +126,16 @@ select option { background: var(--panel); color: var(--ink); }
   .prop span { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
   #panel footer { grid-template-columns: 104px minmax(0, 1fr); } #export { font-size: 15px; white-space: nowrap; padding: 0 6px; }
   #tabs { padding-inline: 6px; } #tabs button { padding: 0 3px; }
-  #viewbar { right: 10px; top: 10px; flex-direction: column; align-items: stretch; max-width: none; }
-  .bar button { padding: 0 9px; height: 34px; white-space: nowrap; } #viewbar button { text-align: left; }
+  #viewbar { right: 10px; top: 10px; }
+  .bar button { padding: 0 9px; height: 34px; white-space: nowrap; }
   #editbar { bottom: 12px; flex-wrap: nowrap; } #editbar label { display: none; } #toast { bottom: 70px; } #facts h2 { font-size: 26px; }
 }
 @media (max-width: 680px) {
   #app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(230px, 46%) minmax(0, 1fr); }
   #library header { width: 132px; } h1 { font-size: 19px; }
   .prop { width: 68px; }
-  #facts { left: 14px; top: 10px; font-size: 13px; } #facts h2 { font-size: 22px; margin-bottom: 2px; } #mats { display: none; }
-  #viewbar { right: 8px; top: 8px; } #v-normals, #v-unlit, #v-clay, #v-grid { display: none; }
-  .bar button { font-size: 13px; padding: 0 7px; } #editbar { gap: 0; } #editbar button { flex: none; padding: 0 6px; } #seed { width: 54px; height: 34px; margin-left: 2px; padding: 0 2px; } #editbar { bottom: 8px; } #toast { bottom: 62px; }
+  #facts { left: 14px; top: 10px; font-size: 13px; max-width: calc(100% - 118px); } #facts h2 { font-size: 22px; margin-bottom: 2px; } #mats { display: none; }
+  #viewbar { right: 8px; top: 8px; width: auto; } #viewbar .set { flex-direction: column; } #viewbar #v-modes, #v-grid { display: none; }
+  .bar button { font-size: 13px; padding: 0 7px; } #viewbar button { flex: none; height: 30px; } #editbar { gap: 0; } #editbar button { flex: none; padding: 0 6px; } #seed { width: 54px; height: 34px; margin-left: 2px; padding: 0 2px; } #editbar { bottom: 8px; } #toast { bottom: 62px; }
   #tabs { padding-top: 4px; } #pages { padding-top: 6px; } #panel footer { padding: 8px 14px 10px; }
 }

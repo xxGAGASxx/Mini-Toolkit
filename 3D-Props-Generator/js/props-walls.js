@@ -1,5 +1,5 @@
 /* Walls: stone, house, concrete, sci-fi and scrap walls, iron, chain-link and woven fences,
- * guardrail, gate, pillars. Straight pieces end exactly at their length, so copies line up side by side. */
+ * guardrail, metal railing, gate, pillars. Straight pieces end exactly at their length, so copies line up side by side. */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp } = PS;
@@ -242,6 +242,120 @@ function railRun(b, p, K) { // K is 2 for a closed ring, which has no ends
       if (p.ends && !K) for (const s of [1, -1]) { const N = 3 + b.detail * 2, A = []; for (let i = 0; i <= N; i++) { const a = PI * i / N * 0.92; A.push([sin(a) * 0.1, 0.05 - 0.1 + cos(a) * 0.1]); } const Q = [], G = [], Y = 0.158; for (const e of [0, 0.012]) for (const v of A) for (const u of [-Y, Y]) { const nx = v[0] / 0.1, nz = (v[1] + 0.05) / 0.1; Q.push([s * (l / 2 - 0.006 + v[0] - nx * e), y + u, v[1] - nz * e]); } const L = (N + 1) * 2; for (let i = 0; i < N; i++) { const a = i * 2; const f = [a, a + 2, a + 3, a + 1], g = [L + a + 1, L + a + 3, L + a + 2, L + a], u = [a + 1, a + 3, L + a + 3, L + a + 1], d = [L + a, L + a + 2, a + 2, a]; for (const z of [f, g, u, d]) G.push({ v: s > 0 ? z : z.slice().reverse() }); } b.push(Q, G, { mat: 'red', smooth: 50 }); }
     }
     if (p.crash) for (const x of b.parts.slice(from)) for (const v of x.V) { const e = Math.exp(-((v[0] - hit) ** 2) / (l * l * 0.022)), y = clamp(v[1] / h, 0, 1); v[2] -= p.crash * 0.42 * e * y * y; v[1] -= p.crash * 0.12 * e * y; }
+}
+
+/* Metal railing on bolted feet or on a low concrete wall. h is the height of the handrail above the ground. */
+prop({
+  id: 'railingwall', name: 'Metal railing wall', cat: 'Walls', style: { wonk: 0.1, wear: 0.3, grad: 0.35, edge: 0.4 },
+  params: [R('l', 'Length', 1, 10, 0.1, 3, 'm'), R('h', 'Height', 0.7, 2.2, 0.05, 1.2, 'm'), ...PS.PLAN, S('base', 'Base', { wall: 'Concrete wall', feet: 'Bolted feet' }, 'wall'), when(R('bh', 'Wall height', 0.12, 1, 0.02, 0.36, 'm'), p => p.base === 'wall'), when(T('kick', 'Kick plate', true), p => p.base === 'feet'),
+    S('fill', 'Filling', { bars: 'Vertical bars', rails: 'Horizontal rails', cables: 'Steel cables', mesh: 'Wire mesh', sheet: 'Sheet panels', cross: 'Crossed bars', glass: 'Glass' }, 'bars'), when(R('gap', 'Bar spacing', 0.06, 0.25, 0.01, 0.11, 'm'), p => p.fill === 'bars'), when(R('rows', 'Rows', 1, 12, 1, 4), p => p.fill === 'rails' || p.fill === 'cables'), when(R('mesh', 'Mesh size', 0.04, 0.2, 0.01, 0.08, 'm'), p => p.fill === 'mesh'), when(T('holes', 'Holes', true), p => p.fill === 'sheet'),
+    R('bay', 'Post spacing', 0.6, 2.5, 0.1, 1.4, 'm'), S('post', 'Posts', { square: 'Square', round: 'Round', flat: 'Flat bar' }, 'square'), S('top', 'Handrail', { round: 'Round pipe', flat: 'Flat bar', wood: 'Wood' }, 'round'), R('rust', 'Rust', 0, 1, 0.05, 0.25), R('crash', 'Crash damage', 0, 1, 0.05, 0)],
+  looks: { fill: { rails: { params: { rows: 4 } }, cables: { params: { rows: 8 } } } },
+  colors: { frame: ['Posts and frame', '#3f535e', 0.45, 0.55], hand: ['Handrail', '#c3cbcf', 0.3, 0.8], fill: ['Filling', '#73838c', 0.45, 0.6], wood: ['Wooden handrail', '#a8713f', 0.8], woodDark: ['Grain', '#54331a', 0.95], glass: ['Glass', '#a9cbd2', 0.12, 0.1], metal: ['Bolts and fittings', '#d3d9dc', 0.35, 0.8], rust: ['Rust', '#7b4a30', 0.95], wall: ['Concrete wall', '#b5b1a6', 0.95], cap: ['Wall top', '#c6c2b7', 0.95], stoneDark: ['Cracks', '#77736a', 1], stain: ['Rust stains', '#a98a6c', 1] },
+  make(b, p) {
+    const { l, h } = p, onWall = p.base === 'wall', g = onWall ? 0.12 : 0.045, r = 0.027, y0 = onWall ? min(p.bh, h - 0.4) : 0, sd = b.seg(10, 6), pipe = p.top === 'round', rh = pipe ? r * 2 : p.top === 'flat' ? 0.022 : 0.052, pw = p.post === 'flat' ? 0.016 : 0.05;
+    const under = h - rh, hp = (pipe ? h - r : under + 0.002) - y0; // underside of the handrail, height of a post
+    const post = (joint, rng) => b.group([0, y0, 0], null, () => {
+      const round_ = p.post === 'round', w = joint ? 0.05 : pw, bv = b.detail ? b.bev(0.005) : 0, plate = onWall ? 0.11 : 0.12;
+      if (round_) b.cyl(0.025, hp, sd, { at: [0, hp / 2, 0], mat: 'frame', bev: 0 }); else b.box(w, hp, 0.05, { at: [0, hp / 2, 0], mat: 'frame', bev: 0.005 });
+      b.box(plate, 0.012, plate, { at: [0, 0.006, 0], mat: 'frame', bev: 0.003, tint: -0.4 }); for (const x of [-1, 1]) for (const z of [-1, 1]) b.stud(0.009, [x * plate * 0.36, 0.012, z * plate * 0.36], 'y', { seg: 6 });
+      if (!p.rust) return; // jagged bands of rust that hug the post, at its foot and under the handrail
+      const e = 0.0012, X = w / 2 + e, Z = 0.025 + e, O = round_ ? Array.from({ length: sd }, (_, i, a = PI * 2 * i / sd) => [sin(a) * (0.025 + e), cos(a) * (0.025 + e)]) : [[X - bv, Z], [X, Z - bv], [X, 0], [X, bv - Z], [X - bv, -Z], [0, -Z], [bv - X, -Z], [-X, bv - Z], [-X, 0], [-X, Z - bv], [bv - X, Z], [0, Z]], n = O.length;
+      for (const [y, s, odds] of [[0.011, 1, 1], [pipe ? hp - r * 1.1 : hp - 0.003, -1, 0.6]]) if (rng.chance(min(1, p.rust * 1.6 * odds))) {
+        const L = min(hp * 0.4, 0.05 + p.rust * 0.2), V = O.map(v => [v[0], y, v[1]]).concat(O.map(v => [v[0], y + s * L * rng.range(0.2, 1), v[1]]));
+        b.push(V, O.map((_, i, __, k = (i + 1) % n) => ({ v: s > 0 ? [i, k, n + k, n + i] : [n + i, n + k, k, i] })), { mat: 'rust', over: true, smooth: 50 });
+      }
+    });
+    PS.run(b, p, l, g, K => railingArm(b, p, K, { g, r, y0, sd, pipe, rh, pw, under, post }), () => {
+      if (onWall) { b.box(0.18, y0 - 0.05, 0.18, { at: [0, (y0 - 0.05) / 2, 0], mat: 'wall', bev: 0.014 }); b.box(0.24, 0.06, 0.24, { at: [0, y0 - 0.03, 0], mat: 'cap', bev: 0.014 }); }
+      post(true, b.fork(71));
+      if (pipe) PS.ball(b, r, { at: [0, h - r, 0], mat: 'hand', seg: 10 }); else if (p.top === 'flat') b.box(0.07, rh, 0.07, { at: [0, h - rh / 2, 0], mat: 'hand', bev: 0.005 }); else { b.box(0.05, 0.01, 0.05, { at: [0, under + 0.005, 0], mat: 'frame', bev: 0 }); b.box(0.08, 0.044, 0.08, { at: [0, h - 0.022, 0], mat: 'wood', bev: 0.01 }); }
+    });
+  }
+});
+function railingArm(b, p, K, c) {
+  const { l, h } = p, { g, r, y0, sd, pipe, rh, pw, under, post } = c, ring = K === 2 && p.plan === 'arc', q = b.fork(70 + K), onWall = p.base === 'wall', inset = onWall ? 0.09 : 0.07;
+  /* Ends of something that is `half` wide across: at a joint it runs on until it meets the corner piece. */
+  const span = half => [-l / 2 - (K === 2 && !ring ? g - half : 0), l / 2 + (K === 1 ? g - half : 0)];
+  const along = (half, y, hh, d, o) => { const [a, e] = span(half); b.box(e - a, hh, d, Object.assign({ at: [(a + e) / 2, y, 0] }, o)); };
+
+  if (onWall) {
+    const [a, e] = span(0.09), n = max(1, round((e - a) / 1.5)), w = (e - a) / n, H = y0 - 0.05;
+    for (let i = 0; i < n; i++) {
+      const f = b.fork(), x = a + w * (i + 0.5); b.box(w - (n > 1 ? 0.006 : 0), H, 0.18, { at: [x, H / 2, 0], mat: 'wall', bev: 0.012, tint: f.sym(1) });
+      if (b.detail && H > 0.1) for (const s of [0, 180]) for (let j = 0; j < round(b.wear * 4); j++) { const L = H * f.range(0.3, 0.7), k = 0.006, x1 = f.sym(w * 0.42); b.group([x, 0, 0], [0, s, 0], () => b.crack([[0, -L / 2], [k * 2, -L * 0.1], [k * 0.6, L * 0.12], [0, L / 2], [-k, L * 0.1], [k * 0.6, -L * 0.08]], { at: [x1, H * 0.5, 0.0912], rot: [0, 0, f.sym(30)], mat: 'stoneDark' })); }
+    }
+    along(0.12, y0 - 0.03, 0.06, 0.24, { mat: 'cap', bev: 0.014 });
+  }
+
+  const from = b.parts.length, still = new Map(); // parts of a post lean as one piece: part index -> x of the post
+  const xa = ring ? -l / 2 : K === 2 ? -l / 2 - g : inset - l / 2, xb = ring ? l / 2 : K === 1 ? l / 2 + g : l / 2 - inset, n = max(1, round((xb - xa) / p.bay)), at = i => lerp(xa, xb, i / n);
+  for (let i = 0; i <= n; i++) {
+    if (K === 2 && i === (ring ? n : 0) || K === 1 && i === n) continue; const x = at(i), k = b.parts.length; b.group([x, 0, 0], null, () => post(false, q)); for (let j = k; j < b.parts.length; j++) still.set(j, x);
+    if (onWall && y0 > 0.16) for (const s of [0, 180]) if (q.chance(p.rust * 1.3)) { const w = q.range(0.012, 0.03), L = (y0 - 0.07) * q.range(0.35, 0.9), y = y0 - 0.062; still.set(b.parts.length, null); b.group([x, 0, 0], [0, s, 0], () => b.decal([[-w, y], [-w * 0.7, y - L * 0.6], [-w * 0.1, y - L], [w * 0.5, y - L * 0.72], [w, y]], { at: [q.sym(0.03), 0, 0.0908], mat: 'stain' })); }
+  }
+
+  // Handrail
+  if (pipe) { const [a, e] = span(0); b.cyl(r, e - a, sd, { at: [(a + e) / 2, h - r, 0], rot: [0, 0, 90], phase: 90, mat: 'hand', bev: 0 }); } // phase: an edge on top
+  else if (p.top === 'flat') along(0.035, h - rh / 2, rh, 0.07, { mat: 'hand', bev: 0.005 });
+  else {
+    along(0.025, under + 0.005, 0.01, 0.05, { mat: 'frame', bev: 0 }); along(0.04, h - 0.022, 0.044, 0.08, { mat: 'wood', bev: 0.01 });
+    if (b.detail) for (let i = 0; i < round(l * (1 + b.detail * 2)); i++) { const L = q.range(0.12, 0.35), w = 0.0025, x = q.sym(l / 2 - 0.2), side = q.int(-1, 1), o = [[-L / 2, 0], [-L * 0.1, -w], [L / 2, 0], [L * 0.15, w]]; b.crack(o, side ? { at: [x, h - 0.022 + q.sym(0.008), side * 0.0412], rot: [0, side < 0 ? 180 : 0, 0], mat: 'woodDark' } : { at: [x, h + 0.0012, q.sym(0.022)], rot: [-90, 0, 0], mat: 'woodDark' }); }
+  }
+
+  // Dent: e(x) runs from 0 at its rim to 1 in the middle, straight between the cuts made below
+  const R0 = clamp(l * 0.35, 0.5, 1.3), hit = q.sym(max(0, l / 2 - R0)), dent = p.crash > 0 && !(K === 2 && !ring), cuts = [6, 14, 22][b.detail], bump = i => { const u = i / cuts * 2 - 1; return abs(u) < 1 ? (1 - u * u) ** 2 : 0; };
+
+  // Filling of each bay, between the faces of its posts
+  const kick = !onWall && p.kick, low = y0 + (kick ? 0.12 : 0), lo = low + (kick ? 0.05 : 0.08), hi = pipe ? under - 0.055 : under, bar = 0.026;
+  for (let i = 0; i < n; i++) {
+    const x0 = at(i) + pw / 2 - 0.002, x1 = at(i + 1) - pw / 2 + 0.002, w = x1 - x0, xm = (x0 + x1) / 2, f = b.fork(), tint = f.sym(0.4);
+    const rail = (y, a, e, m) => b.box(e - a, bar, 0.022, { at: [(a + e) / 2, y, 0], mat: m || 'frame', bev: 0.004 });
+    if (kick) b.box(w, 0.1, 0.008, { at: [xm, 0.067, 0], mat: 'frame', bev: 0.002, tint: -0.3 });
+    if (p.fill === 'bars' || p.fill === 'cross') { rail(lo, x0, x1); if (pipe) rail(hi, x0, x1); }
+    if (p.fill === 'bars') {
+      const m = max(2, round(w / p.gap)), a = lo + bar / 2 - 0.004, H = hi - (pipe ? bar / 2 - 0.004 : -0.002) - a;
+      for (let j = 1; j < m; j++) { const o = { at: [x0 + w * j / m, a + H / 2, 0], rot: [0, 0, f.sym(1.2) * b.wonk], mat: 'fill', bev: 0, tint: f.sym(0.4) }; if (p.post === 'round') b.cyl(0.01, H, b.seg(6, 4), o); else b.box(0.018, H, 0.018, o); }
+    } else if (p.fill === 'cross') {
+      const H = hi - (pipe ? bar / 2 : 0) - lo - bar / 2, y = lo + bar / 2 + H / 2, m = max(1, round(w / H / 1.6)), u = w / m, a = Math.atan2(H, u) / PS.RAD;
+      for (let j = 0; j < m; j++) { const x = x0 + u * (j + 0.5); for (const s of [1, -1]) b.box(hypot(u, H) - 0.012, 0.03, 0.008, { at: [x, y, s * 0.004], rot: [0, 0, s * a], mat: 'fill', bev: 0.002, tint }); for (const s of [1, -1]) b.stud(0.014, [x, y, s * 0.008], s > 0 ? 'z' : '-z'); if (j) b.box(0.022, H + 0.01, 0.022, { at: [x - u / 2, y, 0], mat: 'frame', bev: 0.003 }); }
+    } else if (p.fill === 'rails' || p.fill === 'cables') {
+      const thin = p.fill === 'cables'; for (let j = 1; j <= p.rows; j++) {
+        const y = lerp(low, under, j / (p.rows + 1)); b.cyl(thin ? 0.004 : 0.012, w, thin ? b.seg(5, 4) : b.seg(8, 5), { at: [xm, y, 0], rot: [0, 0, 90], mat: thin ? 'metal' : 'fill', bev: 0 });
+        if (thin && b.detail) for (const s of [1, -1]) { const x = s > 0 ? x0 : x1; b.cyl(0.008, 0.06, 6, { at: [x + s * 0.03, y, 0], rot: [0, 0, 90], mat: 'metal', bev: 0.002 }); b.cyl(0.012, 0.01, 6, { at: [x + s * 0.006, y, 0], rot: [0, 0, 90], mat: 'metal', bev: 0 }); }
+      }
+    } else if (p.fill === 'glass') {
+      const a = x0 + 0.035, e = x1 - 0.035, H = under - 0.03 - lo, broken = dent && hit > at(i) && hit <= at(i + 1);
+      if (broken) { const m = 7, O = [[a, lo], [e, lo]]; for (let j = 0; j <= m; j++) { const t = j / m, edge = abs(t * 2 - 1); O.push([lerp(e, a, t), lo + H * clamp(0.1 + edge * edge * 0.6 + f.sym(0.14) * (j % 2 ? 1 : -1), 0.05, 0.95)]); } b.extrude(O, 0.012, { mat: 'glass', bev: 0, smooth: 20 }); }
+      else b.box(e - a, H, 0.012, { at: [xm, lo + H / 2, 0], mat: 'glass', bev: 0.002, tint });
+      for (const s of [1, -1]) for (const v of broken ? [0.2] : [0.2, 0.8]) { const x = s > 0 ? x0 : x1; b.box(0.066, 0.045, 0.03, { at: [x + s * 0.032, lo + H * v, 0], mat: 'metal', bev: 0.005 }); }
+    } else { // framed panel, held off the posts by tabs
+      const a = x0 + 0.03, e = x1 - 0.03, H = hi - lo, W = e - a; rail(lo, a, e); rail(hi - (pipe ? 0 : 0.045), a, e); const top = hi - (pipe ? 0 : 0.045), hh = top - lo, y = (lo + top) / 2;
+      for (const x of [a + bar / 2, e - bar / 2]) b.box(bar, hh, 0.022, { at: [x, y, 0], mat: 'frame', bev: 0.004 }); for (const x of [x0 + 0.016, x1 - 0.016]) for (const v of [0.18, 0.82]) b.box(0.036, 0.04, 0.01, { at: [x, lo + hh * v, 0], mat: 'frame', bev: 0, tint: -0.4 });
+      const ia = a + bar - 0.003, iw = W - bar * 2 + 0.006, iy = lo + bar / 2 - 0.003, ih = hh - bar + 0.006;
+      if (p.fill === 'mesh') {
+        const k = 0.004, sides = b.detail === 2 ? 5 : 3, nx = max(2, round(iw / p.mesh)), ny = max(2, round(ih / p.mesh)), o = { mat: 'fill', open: true, tint };
+        for (let j = 1; j < nx; j++) b.sweep([[ia + iw * j / nx, iy, k * 0.8], [ia + iw * j / nx, iy + ih, k * 0.8]], k, sides, o); for (let j = 1; j < ny; j++) b.sweep([[ia, iy + ih * j / ny, -k * 0.8], [ia + iw, iy + ih * j / ny, -k * 0.8]], k, sides, o);
+      } else if (!p.holes) { b.box(iw, ih, 0.006, { at: [ia + iw / 2, iy + ih / 2, 0], mat: 'fill', bev: 0, tint }); const m = max(2, round(iw / 0.22)); for (const s of [1, -1]) for (let j = 0; j < m; j++) for (const v of [0.025, ih - 0.025]) b.stud(0.007, [ia + iw * (j + 0.5) / m, iy + v, s * 0.003], s > 0 ? 'z' : '-z'); }
+      else { // punched sheet: a grid of squares, each with a real hole, seen from both sides
+        const cell = max([0.15, 0.09, 0.065][b.detail], sqrt(iw * ih * n / 700)), nx = max(2, round(iw / cell)), ny = max(2, round(ih / cell)), cx = iw / nx, cy = ih / ny, m = b.detail ? 8 : 4, R1 = min(cx, cy) * 0.34, V = [], F = [], id = (u, v) => v * (nx + 1) + u;
+        for (let v = 0; v <= ny; v++) for (let u = 0; u <= nx; u++) V.push([ia + cx * u, iy + cy * v, 0]);
+        for (let v = 0; v < ny; v++) for (let u = 0; u < nx; u++) {
+          const s = V.length, C = [id(u + 1, v + 1), id(u, v + 1), id(u, v), id(u + 1, v)]; for (let j = 0; j < m; j++) { const t = PI * 2 * (j + 0.5) / m; V.push([ia + cx * (u + 0.5) + cos(t) * R1, iy + cy * (v + 0.5) + sin(t) * R1, 0]); }
+          for (let j = 0; j < 4; j++) { const o = C[j], z = C[(j + 1) % 4]; if (m === 4) F.push([o, z, s + (j + 1) % 4, s + j]); else F.push([o, z, s + (j * 2 + 2) % 8, s + j * 2 + 1], [o, s + j * 2 + 1, s + j * 2]); }
+        }
+        b.push(V, F.flatMap(v => [{ v }, { v: v.slice().reverse() }]), { mat: 'fill', smooth: 40, tint });
+      }
+    }
+  }
+
+  if (!dent) return;
+  const parts = b.parts.slice(from), step = R0 * 2 / cuts, e = x => { const t = (x - hit + R0) / step, i = Math.floor(t); return lerp(bump(i), bump(i + 1), t - i); }; if (b.cull) PS.cullHidden(parts); // while the parts are still convex
+  parts.forEach((x, j) => {
+    const px = still.get(from + j); if (px === null) return; // stains stay on the wall
+    if (px === undefined) for (let i = 0; i <= cuts; i++) PS.slice(x, 0, hit - R0 + step * i);
+    x.convex = false; for (const v of x.V) { const k = e(px === undefined ? v[0] : px) * p.crash * clamp((v[1] - y0) / (h - y0), 0, 1); v[2] -= k * 0.45; v[1] -= k * 0.16 * (h - y0); }
+  });
 }
 
 prop({

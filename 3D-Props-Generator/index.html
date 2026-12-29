@@ -26,13 +26,22 @@
       <p id="mats"></p>
     </div>
     <div id="viewbar" class="bar" role="toolbar" aria-label="View">
-      <button id="v-wire" aria-pressed="false" title="Wireframe (W)">Wireframe</button>
-      <button id="v-clay" aria-pressed="false" title="Clay (C)">Clay</button>
-      <button id="v-normals" aria-pressed="false" title="Normals (N)">Normals</button>
-      <button id="v-unlit" aria-pressed="false" title="Unlit: material and vertex color only, no lighting (U)">Unlit</button>
-      <button id="v-grid" aria-pressed="true" title="Grid (G)">Grid</button>
-      <button id="v-spin" aria-pressed="false" title="Turntable (T)">Turntable</button>
-      <button id="v-frame" title="Fit to view (F)">Fit</button>
+      <div class="set">
+        <button id="v-wire" aria-pressed="false" title="Wireframe (W)">Wireframe</button>
+        <button id="v-grid" aria-pressed="true" title="Grid (G)">Grid</button>
+        <button id="v-human" aria-pressed="false" title="Human silhouette, 1.8 m tall, for size comparison (H)">Human</button>
+        <button id="v-spin" aria-pressed="false" title="Turntable (T)">Turntable</button>
+      </div>
+      <div class="set" id="v-modes" role="group" aria-label="Shading">
+        <button id="v-lit" aria-pressed="true" title="Lit (L)">Lit</button>
+        <button id="v-unlit" aria-pressed="false" title="Unlit: material and vertex color only, no lighting (U)">Unlit</button>
+        <button id="v-clay" aria-pressed="false" title="Clay (C)">Clay</button>
+        <button id="v-normals" aria-pressed="false" title="Normals (N)">Normals</button>
+      </div>
+      <div class="set">
+        <button id="v-frame" title="Fit to view (F)">Fit</button>
+        <button id="v-iso" aria-pressed="false" title="Isometric view, without perspective (I)">Isometric</button>
+      </div>
     </div>
     <div id="editbar" class="bar" role="toolbar" aria-label="Variation">
       <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg></button>
