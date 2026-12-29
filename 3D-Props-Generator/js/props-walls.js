@@ -1,9 +1,10 @@
 /* Walls: stone, castle, house, concrete, sci-fi and scrap walls, iron, chain-link and woven fences,
- * guardrail, gate, pillar. Straight pieces end exactly at their length, so copies line up side by side. */
+ * guardrail, gate, pillars. Straight pieces end exactly at their length, so copies line up side by side. */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp } = PS;
 const { min, max, sin, cos, PI, round, abs, hypot, sqrt } = Math;
+const when = (r, f) => Object.assign(r, { when: f });
 
 /* Square pillar with a base and a cap. s is the width. Colors: body, cap (and ball). */
 const pillar = (b, s, h, o) => {
@@ -309,5 +310,113 @@ prop({
   params: [R('h', 'Height', 0.5, 4, 0.1, 1.5, 'm'), R('s', 'Width', 0.2, 1, 0.02, 0.42, 'm'), S('style', 'Material', { stone: 'Stone blocks', brick: 'Brick', wood: 'Wood' }, 'brick'), S('top', 'Top', { pyramid: 'Pyramid', ball: 'Ball', flat: 'Flat' }, 'pyramid'), T('base', 'Base', true)],
   colors: { pillar: ['Pillar', '#b2583f', 0.9], cap: ['Base and cap', '#c0bcb0', 0.95], mortar: ['Mortar', '#b0a390', 1], wood: ['Wood', '#98683a', 0.9], woodDark: ['Grain', '#4b2d17', 0.95] },
   make(b, p) { pillar(b, p.s, p.h, { style: p.style, top: p.top, base: p.base, mat: p.style === 'wood' ? 'wood' : 'pillar' }); }
+});
+
+/* Concrete pillar. Its skin is a grid of columns (round the outline) and rows (up the height); damage pushes grid points
+ * inwards, and cells on its border are cut along it. Marks are only drawn on cells that are still whole. Outlines are lists of [x, z] running from +z towards +x. */
+prop({
+  id: 'concretepillar', name: 'Concrete pillar', cat: 'Walls', style: { wonk: 0.3, wear: 0.4, grad: 0.4, edge: 0.4, tint: 0.5 },
+  params: [S('type', 'Type', { normal: 'Normal', cracked: 'Cracked', damaged: 'Damaged' }, 'normal'), when(R('cracks', 'Crack amount', 0.1, 1, 0.05, 0.5), p => p.type === 'cracked'), when(S('broke', 'Damage type', { middle: 'Crumbled middle', top: 'Broken top' }, 'middle'), p => p.type === 'damaged'), when(R('damage', 'Damage amount', 0.1, 1, 0.05, 0.5), p => p.type === 'damaged'),
+    S('shape', 'Shape', { square: 'Square', eight: 'Eight-sided', round: 'Round' }, 'square'), R('h', 'Height', 1, 8, 0.1, 3, 'm'), R('w', 'Width', 0.25, 1.5, 0.05, 0.5, 'm'), when(R('d', 'Depth', 0.25, 1.5, 0.05, 0.5, 'm'), p => p.shape !== 'round'),
+    when(S('top', 'Top', { flat: 'Plain', slab: 'Slab', flare: 'Flared' }, 'flat'), p => p.type !== 'damaged' || p.broke !== 'top'), T('base', 'Base', true), S('paint', 'Paint', { none: 'None', band: 'Band', stripes: 'Stripes' }, 'none'), when(T('rubble', 'Rubble', true), p => p.type === 'damaged')],
+  colors: { stone: ['Concrete', '#bab7ae', 0.95], cap: ['Base and top', '#aaa79c', 0.95], stoneDark: ['Cracks and joints', '#5f5b54', 1], inner: ['Broken concrete', '#958e81', 1], rebar: ['Steel bars', '#8a4f36', 0.6, 0.5], paint: ['Paint', '#efb32c', 0.75], paint2: ['Second paint', '#34373a', 0.8] },
+  make(b, p) {
+    const { h } = p, k = b.detail, q = b.fork(1), sd = q.int(1, 9999), isRound = p.shape === 'round', hw = p.w / 2, hd = isRound ? hw : p.d / 2, hm = min(hw, hd), damaged = p.type === 'damaged', snapped = damaged && p.broke === 'top', amt = damaged ? p.damage : p.type === 'cracked' ? p.cracks : 0, noise = (x, y, z, f) => PS.noise(x * f, y * f, z * f, sd);
+    const bv = b.bev(min(0.03, hm * 0.14)) * (k ? 1 : 0), c0 = p.shape === 'eight' ? hm * 0.586 : bv;
+    const outline = isRound ? Array.from({ length: b.seg(20, 12) }, (_, i, a = PI * 2 * i / b.seg(20, 12)) => [sin(a) * hw, cos(a) * hw]) : c0 > 1e-4 ? [[hw - c0, hd], [hw, hd - c0], [hw, c0 - hd], [hw - c0, -hd], [c0 - hw, -hd], [-hw, c0 - hd], [-hw, hd - c0], [c0 - hw, hd]] : [[hw, hd], [hw, -hd], [-hw, -hd], [-hw, hd]];
+    const cell = [0.2, 0.1, 0.06][k] * clamp(hm / 0.25, 0.7, 3), at = (v, y, g) => [v[0] * (1 + g / hw), y, v[1] * (1 + g / hd)], ring = (y, g) => outline.map(v => at(v, y, g));
+
+    // Columns: the outline, cut finer where there is damage to shape
+    const P = [], edge = []; outline.forEach((v, i) => { const u = outline[(i + 1) % outline.length], L = hypot(u[0] - v[0], u[1] - v[1]), n = amt ? max(1, round(L / cell)) : 1; for (let j = 0; j < n; j++) { P.push([lerp(v[0], u[0], j / n), lerp(v[1], u[1], j / n)]); edge.push(p.shape === 'square' && bv && i % 2 === 0 ? 1 : 0); } });
+    const n = P.length, U = [0]; P.forEach((v, j) => { const u = P[(j + 1) % n]; U.push(U[j] + hypot(u[0] - v[0], u[1] - v[1])); }); const around = U[n];
+
+    // Where concrete is missing: balls cut from the surface, and a waist for the crumbled middle
+    const y0 = p.base ? hm * 0.5 : 0, hb = snapped ? max(y0 + hm * 1.2, h * lerp(0.86, 0.4, amt)) : h, tx = q.sym(0.45), tz = q.sym(0.45), rim = (x, z) => hb + (tx * x + tz * z) + noise(x, 3, z, 2.2 / hm) * hm * 0.42;
+    const yc = lerp(y0, h, q.range(0.45, 0.6)), ext = clamp(h * lerp(0.1, 0.3, amt), hm * 0.8, h * 0.32), deep = hm * lerp(0.3, 0.62, amt), balls = [];
+    const corners = isRound ? null : outline.filter((_, i) => c0 <= 1e-4 || i % 2 === 0);
+    for (let i = 0, m = damaged ? round(2 + amt * 5) : amt ? round(1 + amt * 6) : 0; i < m; i++) { const v = corners && q.chance(0.8) ? q.pick(corners) : q.pick(P), r = hm * q.range(0.25, damaged ? 0.75 : 0.5); balls.push([v[0], q.range(y0 + 0.05, hb - 0.05), v[1], r, r * q.range(0.35, 0.6)]); }
+    if (snapped) for (let i = 0; i < 3; i++) { const v = q.pick(corners || P); balls.push([v[0], hb - q.range(0, hm * 0.5), v[1], hm * q.range(0.5, 0.9), hm * 0.35]); }
+    /* How deep the damage goes at a point of the skin; zero or less where the concrete is whole. */
+    const hollow = (x, y, z) => {
+      let g = -hm; if (!amt || y <= y0) return g; const e = noise(x, y, z, 3 / hm) * 0.3 + noise(x, y, z, 7 / hm) * 0.16;
+      for (const [X, Y, Z, r, dp] of balls) g = max(g, min(1, (1 - hypot(x - X, (y - Y) * 0.75, z - Z) / r + e) * 1.7) * dp);
+      if (damaged && !snapped) g = max(g, min(1, (1 - abs(y - yc) / ext + e * 1.5) * 1.5) * deep);
+      return g > 0 ? g * (1 + noise(x, y, z, 9 / hm) * 0.35) : g;
+    };
+
+    // Rows, with extra ones where the paint changes; rows in untouched parts are dropped again
+    const bands = p.paint === 'band' ? [[y0 + (hb - y0) * 0.3, y0 + (hb - y0) * 0.3 + min(0.4, h * 0.15), 'paint']] : p.paint === 'stripes' ? Array.from({ length: 6 }, (_, i, s = min(0.22, (hb - y0) * 0.1)) => [y0 + 0.02 + s * i, y0 + 0.02 + s * (i + 1), i % 2 ? 'paint2' : 'paint']) : [];
+    const yt = snapped ? min(...P.map(v => rim(v[0], v[1]))) - hm * 0.1 : p.top === 'flat' ? h - bv : h - hm * 0.1, keep = new Set([0, yt, ...bands.flatMap(v => [v[0], v[1]])].map(y => min(y, yt))); let Y = [...keep]; if (amt) for (let i = 1, m = round(yt / cell); i < m; i++) { const y = yt * i / m; if (![...keep].some(v => abs(v - y) < cell * 0.35)) Y.push(y); } Y.sort((a, c) => a - c);
+    let G = Y.map(y => P.map(v => hollow(v[0], y, v[1]))); { const idle = G.map(r => r.every(g => g <= 0)), ok = Y.map((y, i) => keep.has(y) || !(idle[i] && idle[i - 1] && idle[i + 1])); Y = Y.filter((_, i) => ok[i]); G = G.filter((_, i) => ok[i]); }
+    const V = [], F = [], skin = [], bottom = [], sunk = (v, g, y) => { const t = 1 - max(0, g) / hypot(v[0], v[1]); return [v[0] * t, y, v[1] * t]; };
+    Y.forEach((y, i) => P.forEach((v, j) => { const g = G[i][j]; skin.push([v[0], y, v[1]]); V.push(sunk(v, g, g > 0 && i && i < Y.length - 1 ? y + noise(v[0] + 9, y, v[1], 6 / hm) * min(y - Y[i - 1], Y[i + 1] - y) * 0.3 : y)); })); let rows = Y.length;
+    if (snapped) { G.push(P.map(v => { const y = rim(v[0], v[1]), g = hollow(v[0], y, v[1]) * 0.8; skin.push([v[0], y, v[1]]); V.push(sunk(v, g, y)); return g; })); rows++; }
+    else if (p.top === 'flat' && bv) { P.forEach((v, j) => { const a = at(v, h, -bv), g = G[Y.length - 1][j]; skin.push(a); V.push(sunk([a[0], a[2]], g, h)); }); G.push(G[Y.length - 1]); rows++; }
+    const depth = G.flat(), border = new Map(), split = (a, c) => { // point where the damage starts on the line between two grid points
+      const id = min(a, c) + '_' + max(a, c); if (!border.has(id)) { const t = depth[a] / (depth[a] - depth[c]); border.set(id, V.length); V.push([0, 1, 2].map(m => lerp(skin[a][m], skin[c][m], t))); } return border.get(id); };
+    const crosses = (a, c) => (depth[a] > 0) !== (depth[c] > 0);
+    const face = (v, mat, e) => {
+      const m = v.length, c = v.filter((a, i) => crosses(a, v[(i + 1) % m])).length; if (!c) { const bad = depth[v[0]] > 0; F.push({ v, s: bad ? 'inner' : mat, e: bad ? 0 : e }); return; }
+      if (c > 2) { face([v[0], v[1], v[2]], mat, e); face([v[0], v[2], v[3]], mat, e); return; }
+      const A = [], B = []; v.forEach((a, i) => { const w = v[(i + 1) % m]; (depth[a] > 0 ? B : A).push(a); if (crosses(a, w)) { const x = split(a, w); A.push(x); B.push(x); } }); F.push({ v: A, s: mat, e }, { v: B, s: 'inner' });
+    };
+    for (let i = 0; i < rows - 1; i++) for (let j = 0; j < n; j++) { const J = (j + 1) % n, ym = i < Y.length - 1 ? (Y[i] + Y[i + 1]) / 2 : h, band = bands.find(v => ym > v[0] && ym < v[1]); face([i * n + j, i * n + J, (i + 1) * n + J, (i + 1) * n + j], band ? band[2] : 'stone', edge[j] || (i === Y.length - 1 && !snapped) ? 1 : 0); }
+    P.forEach((_, j) => bottom.push(n - 1 - j)); F.push({ v: bottom, s: 'stone' }); const last = (rows - 1) * n, between = j => { const a = last + j, c = last + (j + 1) % n; return crosses(a, c) ? [a, split(a, c)] : [a]; };
+    if (snapped) { // rough break across the top
+      let from = last; for (const s of k ? [0.7, 0.36] : [0.5]) { const to = V.length; P.forEach((_, j) => { const v = V[last + j], x = v[0] * s, z = v[2] * s; V.push([x, rim(x, z) + noise(x, 1, z, 6 / hm) * hm * 0.2, z]); }); for (let j = 0; j < n; j++) { const J = (j + 1) % n; F.push({ v: [...(from === last ? between(j) : [from + j]), from + J, to + J], s: 'inner' }, { v: [from + j, to + J, to + j], s: 'inner' }); } from = to; }
+      V.push([0, rim(0, 0) + hm * 0.08, 0]); for (let j = 0; j < n; j++) F.push({ v: [from + j, from + (j + 1) % n, V.length - 1], s: 'inner' });
+    } else F.push({ v: P.flatMap((_, j) => between(j)), s: G[Y.length - 1].some(g => g > 0) ? 'inner' : 'stone' });
+    b.push(V, F, { mat: 'stone', convex: !amt, smooth: isRound ? 32 : 24 });
+
+    if (p.base) PS.loft(b, [ring(0, hm * 0.3), ring(y0 * 0.72, hm * 0.3), ring(y0, hm * 0.3 - y0 * 0.28)], { mat: 'cap', smooth: isRound ? 32 : 20, edge: [1], convex: true });
+    if (!snapped && p.top === 'slab') PS.loft(b, [ring(h - hm * 0.42, hm * 0.3 - bv), ring(h - hm * 0.42 + bv, hm * 0.3), ring(h - bv, hm * 0.3), ring(h, hm * 0.3 - bv)], { mat: 'cap', smooth: isRound ? 32 : 20, edge: [0, 2], convex: true });
+    if (!snapped && p.top === 'flare') PS.loft(b, [ring(h - hm * 1.25, 0.004), ring(h - hm * 0.4, hm * 0.62), ring(h - bv, hm * 0.62), ring(h, hm * 0.62 - bv)], { mat: 'cap', smooth: isRound ? 32 : 20, edge: [2], convex: true });
+
+    /* Point on column j, du along it, lifted off the surface. */
+    const yMax = snapped ? yt : p.top === 'slab' ? h - hm * 0.45 : p.top === 'flare' ? h - hm * 1.3 : h - bv, on = (j, du, y, off) => { const a = P[j], c = P[(j + 1) % n], L = U[j + 1] - U[j], x = (c[0] - a[0]) / L, z = (c[1] - a[1]) / L; return [a[0] + x * du - z * off, y, a[1] + z * du + x * off]; };
+    const whole = (j, y) => { if (y < y0 + 0.01 || y > yMax) return false; let i = 0; while (i < Y.length - 2 && Y[i + 1] < y) i++; const J = (j + 1) % n; return max(G[i][j], G[i][J], G[i + 1][j], G[i + 1][J]) <= 0; }, column = u => { let j = 0; while (j < n - 1 && U[j + 1] <= u) j++; return j; };
+    const mark = (Q, mat) => { if (Q.length) b.push(Q.flat(), Q.map((v, i) => { const a = Q.slice(0, i).reduce((s, x) => s + x.length, 0); return { v: v.map((_, t) => a + t) }; }), { mat, over: true }); };
+    if (k) { // formwork joints and tie holes
+      const m = max(1, round((h - y0) / 1.1)), Q = [], J = Array.from({ length: m - 1 }, (_, i) => lerp(y0, h, (i + 1) / m));
+      for (const y of J) for (let j = 0; j < n; j++) if (whole(j, y)) { const L = U[j + 1] - U[j]; Q.push([on(j, 0, y - 0.005, 0.0016), on(j, L, y - 0.005, 0.0016), on(j, L, y + 0.005, 0.0016), on(j, 0, y + 0.005, 0.0016)]); }
+      if (p.shape === 'square') { let u = c0 > 1e-4 ? hypot(c0, c0) : 0; for (const L of [hd * 2 - c0 * 2, hw * 2 - c0 * 2, hd * 2 - c0 * 2, hw * 2 - c0 * 2]) { if (L > 0.3) for (let i = 0; i < m; i++) for (const f of [0.24, 0.76]) { const X = u + L * f, y = lerp(y0, h, (i + 0.5) / m), j = column(X); if (whole(j, y) && whole(j, y + 0.03) && whole(j, y - 0.03)) Q.push(PS.circle(0.014, 8).map(v => on(j, X - U[j] + v[0], y + v[1], 0.0016))); } u += L + (c0 > 1e-4 ? hypot(c0, c0) : 0); } }
+      mark(Q, 'stoneDark');
+    }
+
+    // Cracks wander over the skin and round its corners, and stop at missing concrete
+    if (amt) {
+      const Q = [], walk = (u, y, a, len, wide, depth) => {
+        const m = max(4, round(len / [0.12, 0.07, 0.05][k])), st = len / m; let zig = q.chance(0.5) ? 1 : -1, w0 = depth ? wide : wide * 0.3;
+        for (let i = 1; i <= m; i++) {
+          const dir = a + zig * q.range(0.15, 0.75), t = i / m, w1 = i === m ? 0.0004 : wide * min(1, t * 4 + depth) * (1 - t * 0.75) * q.range(0.7, 1.25), L = st * q.range(0.7, 1.3), du = cos(dir) * L, dy = sin(dir) * L; zig = -zig; a += q.sym(0.22);
+          const s0 = [0, 1]; for (let j = 0; j <= n; j++) for (const lap of [-1, 0, 1]) { const f = abs(du) > 1e-6 ? (U[j] + lap * around - u) / du : -1; if (f > 0.001 && f < 0.999 && j < n) s0.push(f); } s0.sort((x, z) => x - z);
+          const px = -dy / L / 2, py = du / L / 2; for (let j = 1; j < s0.length; j++) { const [f, g] = [s0[j - 1], s0[j]], um = u + du * (f + g) / 2, wrap = Math.floor(um / around) * around, c = column(um - wrap), pt = (e, sg) => { const w = lerp(w0, w1, e); return on(c, u + du * e - wrap - U[c] + sg * px * w, y + dy * e + sg * py * w, 0.0028); }; if (whole(c, y + dy * f) && whole(c, y + dy * g)) Q.push([pt(f, -1), pt(g, -1), pt(g, 1), pt(f, 1)]); }
+          u += du; y += dy; w0 = w1; if (depth < 2 && i > 1 && i < m - 1 && q.chance(0.24)) walk(u, y, a + q.pick([-1, 1]) * q.range(0.6, 1.2), len * (1 - t) * q.range(0.35, 0.7), w1 * 0.75, depth + 1);
+        }
+      };
+      const wide = clamp(hm * 0.055, 0.008, 0.03) * lerp(0.7, 1.3, amt), size = min(h * 0.45, hm * 4.5), m = damaged ? round(3 + amt * 5) : round((2 + amt * 9) * clamp(sqrt(h * around / 6), 0.7, 1.8));
+      for (let i = 0; i < m; i++) { const up = q.chance(0.5) ? 1 : -1, y = damaged ? snapped ? yt : yc + up * ext * 0.7 : lerp(y0, yMax, q.range(0.12, 0.88)), dir = damaged ? (snapped ? -1 : up) * PI / 2 : (y > (y0 + yMax) / 2 ? -1 : 1) * PI / 2; walk(q.range(0, around), y, dir + q.sym(0.65), size * q.range(0.45, 1), wide * q.range(0.6, 1.2), damaged ? 1 : 0); }
+      b.canCrack = true; if (b.cracks) mark(Q, 'stoneDark');
+    }
+
+    if (damaged) { // steel bars tied with hoops
+      const cover = hm * 0.2, r = clamp(hm * 0.045, 0.008, 0.022), X = hw - cover, Z = hd - cover, sides = k ? 6 : 4, B = [];
+      if (p.shape === 'square') { const nx = max(1, round(X * 2 / max(0.2, hm * 0.8))), nz = max(1, round(Z * 2 / max(0.2, hm * 0.8))); for (let i = 0; i < nx; i++) B.push([lerp(-X, X, i / nx), Z]); for (let i = 0; i < nz; i++) B.push([X, lerp(Z, -Z, i / nz)]); for (let i = 0; i < nx; i++) B.push([lerp(X, -X, i / nx), -Z]); for (let i = 0; i < nz; i++) B.push([-X, lerp(-Z, Z, i / nz)]); }
+      else for (let i = 0; i < 8; i++) { const a = PI * 2 * (i + 0.5) / 8; B.push([sin(a) * X * 0.96, cos(a) * Z * 0.96]); }
+      const hoop = (y, g, tilt) => b.sweep(B.map(v => [v[0] * (1 + g / hw), y + v[0] * tilt, v[1] * (1 + g / hd)]), r * 0.65, k ? 5 : 3, { mat: 'rebar', closed: true });
+      if (snapped) {
+        for (const v of B) { const y = rim(v[0], v[1]) - hm * 0.3, L = clamp((h - hb) * q.range(0.45, 0.95), hm * 0.7, hm * q.range(5, 8)) + hm * 0.3, a = q.range(0, PI * 2), e = L * q.range(0.04, 0.22); b.sweep([0, 0.4, 0.7, 0.88, 1].map(t => [v[0] + cos(a) * e * t * t, y + L * (t - 0.12 * t * t * e / L), v[1] + sin(a) * e * t * t]), r, sides, { mat: 'rebar', tint: q.sym(1) }); }
+        hoop(rim(0, 0) + hm * 0.42, r * 2, q.sym(0.12));
+      } else {
+        const e = ext * 1.45, m = max(2, round(e * 2 / max(0.13, hm * 0.42))), bow = hm * 0.13 * amt, y1 = max(y0 + 0.03, yc - e), y2 = min(h - 0.03, yc + e); for (const v of B) { const g = bow * q.range(0.2, 1.3); b.sweep([0, 0.3, 0.42, 0.5, 0.58, 0.7, 1].map(t => { const o = 1 + g / hm * sin(t * PI) ** 4; return [v[0] * o, lerp(y1, y2, t), v[1] * o]; }), r, sides, { mat: 'rebar', tint: q.sym(1) }); }
+        for (let i = 1; i < m; i++) if (q.chance(1 - amt * 0.25)) hoop(lerp(y1, y2, i / m), r * 1.6 + bow * 0.7 * sin(PI * i / m) ** 4, q.sym(0.05) * amt);
+      }
+      if (p.rubble) for (let i = 0, m = round((5 + amt * 12) * [0.6, 1, 1.5][k]); i < m; i++) { // angular chunks round the foot
+        const a = q.range(0, PI * 2), s = hm * (i < 1 + amt * 3 ? q.range(0.26, 0.42) : q.range(0.07, 0.2)), g = hm * (p.base ? 0.36 : 0.06) + s + q.next() ** 1.5 * hm * 1.7, H = [[0, -1, 0, s * 0.45]]; for (let j = 0; j < 9; j++) { const t = q.range(0, PI * 2), y = q.range(-0.5, 1), o = sqrt(1 - y * y); H.push([cos(t) * o, y, sin(t) * o, s * q.range(0.6, 0.95)]); } for (const v of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1]]) H.push([...v, s]);
+        const k2 = 1 / max(abs(sin(a)) / (hw + g), abs(cos(a)) / (hd + g)); b.hull(H, { at: [sin(a) * k2, s * 0.45, cos(a) * k2], size: s * 3, mat: q.chance(0.3) ? 'stone' : 'inner', tint: q.sym(1), smooth: 20 });
+      }
+      b.foot = [0, 0];
+    }
+  }
 });
 })();

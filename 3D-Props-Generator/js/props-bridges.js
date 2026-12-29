@@ -1,4 +1,4 @@
-/* Bridges: metal, wooden, stone. They run along x and end exactly at their length, so copies line up end to end.
+/* Bridges: metal, wooden, stone, concrete. They run along x and end exactly at their length, so copies line up end to end.
  * Railings stand inside the width. A deck follows a curve D(x), the height of its walking surface. */
 (function () {
 'use strict';
@@ -313,6 +313,196 @@ prop({
       for (const [x, y, z, c, d] of spots) if (q.chance(0.3)) { const L = c * q.range(0.35, 0.7), sl = slope(C, x); b.pillow(L, 0.055, d * q.range(0.6, 0.95), 2 + b.detail, { at: [x + q.sym(c * 0.12), y + 0.004, z], rot: [0, 0, sl], round: 0.5, mat: 'moss', tint: q.sym(1), fn: v => { v[1] += PS.noise(v[0] * 11, v[2] * 11, x, 5) * 0.01; } }); }
       const c = round(l * 0.9); for (let i = 0; i < c; i++) { const x = q.sym(l / 2 - 0.25), s = q.chance(0.5) ? 1 : -1, L = q.range(0.12, 0.34); b.pillow(L, 0.05, 0.09, 2 + b.detail, { at: [x, C(x) - 0.052, s * (w / 2 - 0.045)], rot: [0, 0, slope(C, x)], round: 0.55, mat: 'moss', tint: q.sym(1) }); }
     }
+  }
+});
+
+/* ---------- concrete ---------- */
+/* Solid along x through the points X. prof(x) lists its cross-section as [z, y, edge?], in either direction; every x must
+ * give the same number of points. slot(j) picks the color of the side that starts at point j. */
+const along = (b, X, prof, o) => {
+  let R = X.map(prof); const n = R[0].length, id = Array.from({ length: n }, (_, j) => j); let area = 0; R[0].forEach((p, j) => { const q = R[0][(j + 1) % n]; area += p[0] * q[1] - q[0] * p[1]; });
+  if (area > 0) { R = R.map(r => r.slice().reverse()); id.forEach((_, j) => { id[j] = (2 * n - 2 - j) % n; }); }
+  const V = R.flatMap((r, i) => r.map(p => [X[i], p[1], p[0]])), F = [], P = X.map(prof)[0];
+  for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < n; j++) { const k = (j + 1) % n, a = i * n, c = a + n; F.push({ v: [a + j, a + k, c + k, c + j], s: o.slot && o.slot(id[j]), e: P[id[j]][2] === 1 ? 1 : 0 }); }
+  F.push({ v: id.map((_, j) => n - 1 - j), s: o.end }, { v: id.map((_, j) => (X.length - 1) * n + j), s: o.end });
+  return b.push(V, F, Object.assign({ smooth: 30 }, o));
+};
+/* Uneven round outline for potholes and broken-off patches. */
+const blot = (q, rx, ry, n) => Array.from({ length: n }, (_, i) => { const t = 2 * PI * i / n, r = q.range(0.72, 1.05); return [cos(t) * rx * r, sin(t) * ry * r]; });
+
+const CONCRETE = { beam: 'Girders', box: 'Box girder', arch: 'Arch', slab: 'Footbridge' };
+prop({
+  id: 'concretebridge', name: 'Concrete bridge', cat: 'Bridges', style: { wonk: 0.3, wear: 0.3, grad: 0.35, edge: 0.4, tint: 0.4 },
+  params: [S('type', 'Type', CONCRETE, 'beam'), R('l', 'Length', 4, 40, 0.5, 18, 'm'), R('w', 'Width', 1.5, 12, 0.1, 7, 'm'), R('h', 'Deck height', 1, 14, 0.1, 4.6, 'm'), R('rise', 'Curve up', 0, 2, 0.05, 0, 'm'),
+    when(R('haunch', 'Deeper at piers', 0, 1, 0.05, 0.6), p => p.type === 'box' && p.piers > 0), when(R('piers', 'Piers', 0, 6, 1, 1), p => p.type !== 'arch'), when(S('pier', 'Pier shape', { hammer: 'T-shaped', columns: 'Columns', wall: 'Wall' }, 'hammer'), p => p.type !== 'arch' && p.piers > 0), T('abut', 'End walls', true),
+    S('side', 'Sides', { barrier: 'Road barrier', panel: 'Panel wall', baluster: 'Balusters', rail: 'Steel railing', none: 'None' }, 'barrier'), when(R('sh', 'Side height', 0.4, 1.5, 0.05, 0.9, 'm'), p => p.side !== 'none'),
+    S('road', 'Surface', { asphalt: 'Asphalt', slab: 'Concrete' }, 'asphalt'), when(S('lines', 'Road lines', { dash: 'Dashed', solid: 'Double', none: 'None' }, 'dash'), p => p.w >= 4), when(T('walk', 'Sidewalks', true), p => p.w >= 4),
+    when(T('pipes', 'Drain pipes', true), p => p.type !== 'arch' && p.piers > 0), T('stains', 'Water stains', true), R('damage', 'Damage', 0, 1, 0.05, 0)],
+  colors: { deck: ['Deck and girders', '#b9b6ab', 0.95], pier: ['Piers and end walls', '#a9a69b', 0.95], side: ['Sides', '#c6c3b8', 0.9], road: ['Road', '#565a5e', 0.95], walk: ['Sidewalks', '#a4a299', 0.95], paint: ['Road lines', '#eeeade', 0.7], joint: ['Joints', '#6b6961', 1], stain: ['Water stains', '#97948a', 1], steel: ['Steel', '#6f7f88', 0.45, 0.6], pad: ['Bearings', '#33373a', 0.8], inner: ['Broken concrete', '#8d877b', 1], rebar: ['Steel bars', '#8a4f36', 0.7, 0.4] },
+  looks: { type: {
+    box: { params: { l: 32, w: 8, h: 7.5, piers: 2, pier: 'wall', side: 'rail', sh: 1.05 } },
+    arch: { params: { l: 24, w: 6, h: 7, side: 'baluster', sh: 0.95 }, colors: { deck: '#c2bba9', pier: '#b0a996', side: '#cdc6b4', stain: '#9f9886' } },
+    slab: { params: { l: 11, w: 2.4, h: 2.8, piers: 2, pier: 'columns', side: 'rail', sh: 1.05, road: 'slab' } }
+  } },
+  make(b, p) {
+    const { l, w, h, type, sh, damage } = p, d = b.detail, q = b.fork(1), W = w / 2, wide = w >= 4, rise = min(p.rise, l * 0.1), arch = type === 'arch';
+    // The deck is straight inside a bay and bends only where bays meet, so flat marks always lie on it.
+    const m = max(2, round(l / 2.3)), bay = l / m, N = steps(-l / 2, l / 2, m), C = bow(l, h, rise), D = x => { const i = clamp(floor((x + l / 2) / bay), 0, m - 1); return lerp(C(N[i]), C(N[i + 1]), (x - N[i]) / bay); };
+    const span = (x0, x1) => [x0, ...(rise ? N.filter(x => x > x0 + 0.01 && x < x1 - 0.01) : []), x1], cut = (P, c) => d && b.bev(c) > 1e-4 ? PS.chamfer(P, b.bev(c), true) : P;
+    /* Cross-section P, with heights measured from the deck, from x0 to x1. */
+    const beam = (x0, x1, P, o) => { const Q = cut(P, o.bev || 0); return along(b, span(x0, x1), x => Q.map(v => [v[0], D(x) + v[1], v[2]]), o); };
+    const rect = (z0, z1, y0, y1) => [[z0, y0], [z1, y0], [z1, y1], [z0, y1]];
+
+    // Piers. Without end walls they are spread so that copies placed end to end keep the same spacing.
+    const np = arch ? 0 : p.piers, PX = Array.from({ length: np }, (_, i) => p.abut ? -l / 2 + l * (i + 1) / (np + 1) : -l / 2 + l * (i + 0.5) / np), reach = np ? l / (p.abut ? np + 1 : np) : l;
+    const at = p.abut ? min(0.9, l * 0.12) : 0, back = at * 0.35, ends = l / 2 - back;
+
+    // Deck
+    const top = -0.045, ts = type === 'slab' ? clamp(reach / 20, 0.24, 0.6) : 0.24, lip = type === 'slab' ? min(0.2, ts) : 0.4, under = type === 'box' ? 0.4 : ts;
+    const half = type === 'slab' ? [[W, top], [W, -lip], [W * 0.62, -ts - 0.02]] : type === 'box' ? [[W, top], [W, -0.27], [W * 0.62, -under]] : [[W, top], [W, -lip], [W - 0.26, -lip], [W - 0.32, -ts]];
+    beam(-l / 2, l / 2, half.concat(half.slice().reverse().map(v => [-v[0], v[1]])), { mat: 'deck', bev: 0.025 });
+
+    // What carries the deck. U is the depth of its underside below the road.
+    const room = max(0.1, (h - under) * 0.42); let U = () => under, hold = W * 0.6; const outer = [];
+    if (type === 'beam') {
+      const gh = min(clamp(reach / 15, 0.45, 1.5), room), n = clamp(round(w / 1.8), 2, 7), zg = W - min(0.75, w * 0.17), tw = 0.1, f = 0.22, ZG = steps(-zg, zg, n - 1), E = [-ends, ...PX, ends]; U = () => under + gh; hold = zg + f;
+      for (let i = 1; i < E.length; i++) for (const z of ZG) beam(E[i - 1] + 0.025, E[i] - 0.025, [[z - f, -under - gh], [z + f, -under - gh], [z + f, -under - gh * 0.78], [z + tw, -under - gh * 0.62], [z + tw, -under - gh * 0.16], [z + f * 0.85, -under + 0.02], [z - f * 0.85, -under + 0.02], [z - tw, -under - gh * 0.16], [z - tw, -under - gh * 0.62], [z - f, -under - gh * 0.78]], { mat: 'deck', tint: q.sym(1), bev: 0.018 });
+      const tie = max(1, round(reach / 5)); for (let i = 1; i < E.length; i++) for (let j = 0; j <= tie; j++) { const x = lerp(E[i - 1] + 0.18, E[i] - 0.18, j / tie); b.box(0.2, gh * 0.7, zg * 2, { at: [x, D(x) - under - gh * 0.36, 0], mat: 'deck', tint: -0.6, bev: 0 }); }
+      outer.push(...[1, -1].map(s => [s, zg + tw, under + gh * 0.4, gh * 0.4]));
+    }
+    if (type === 'box') {
+      const g0 = min(clamp(reach / 20, 0.6, 1.6), room * 0.7), deep = x => { let k = 0; for (const c of PX) k = max(k, 1 - abs(x - c) / (reach / 2)); return min(room, g0 * (1 + p.haunch * 1.3 * k * k)); }, zt = W * 0.62, zb = W * 0.44; U = x => under + deep(x); hold = zb;
+      const X = [...new Set([-ends, ends, ...PX, ...(rise ? N : []), ...PX.flatMap(c => steps(c - reach / 2, c + reach / 2, [8, 14, 24][d]))].filter(x => abs(x) <= ends).map(x => +x.toFixed(4)))].sort((a, c) => a - c);
+      along(b, X.filter((x, i) => !i || x - X[i - 1] > 0.02), x => { const y = D(x), u = y - U(x), c = b.bev(0.05); return [[-zb + c, u], [zb - c, u], [zb, u + c], [zt, y - under + 0.05], [-zt, y - under + 0.05], [-zb, u + c]]; }, { mat: 'deck', smooth: 25 });
+    }
+
+    /* Marks on an upright face: local z = 0 is the surface, y runs from 0 to fh. */
+    const marks = (fw, fh, busy) => {
+      if (fw < 0.15 || fh < 0.25) return;
+      if (d) { const r = max(1, round(fh / 1.2)), c = max(1, round(fw / 1.5)); for (let i = 1; i < r; i++) PS.quad(b, fw, 0.014, { at: [0, fh * i / r, 0.005], mat: 'joint' }); for (let i = 1; i < c; i++) PS.quad(b, 0.014, fh, { at: [-fw / 2 + fw * i / c, fh / 2, 0.005], mat: 'joint' });
+        if (fw / c > 0.5 && fh / r > 0.5) for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) for (const [u, v] of [[0.22, 0.25], [0.78, 0.25], [0.22, 0.75], [0.78, 0.75]]) b.decal(PS.circle(0.022, 6), { at: [-fw / 2 + fw * (j + u) / c, fh * (i + v) / r, 0.006], mat: 'joint' }); }
+      if (p.stains) for (let i = 0, c = round(fw * [0.8, 1.6, 2.4][d]); i < c; i++) { const x = q.sym(fw / 2 - 0.12), L = fh * q.range(0.2, 0.75), a = q.range(0.03, 0.1); b.decal([[-a, 0], [-a * 0.75, -L * 0.45], [-a * 0.1, -L], [a * 0.25, -L * 0.8], [a * 0.6, -L * 0.4], [a, 0]], { at: [x, fh - 0.01, 0.003], mat: 'stain' }); }
+      if (d) for (let i = 0, c = 1 + round(b.wear * 2 + damage * 3); i < c; i++) { const L = min(fw, fh) * q.range(0.12, 0.3), g = 0.011; b.crack([[0, L / 2], [-g * 2, L * 0.12], [g * 1.5, -L * 0.1], [0, -L / 2], [g * 3.4, -L * 0.08], [0, L * 0.13]], { at: [q.sym(fw / 2 - 0.15), fh * q.range(0.25, 0.85), 0.008], rot: [0, 0, q.sym(40)], mat: 'joint' }); }
+      if (!busy) for (let i = 0, c = round(damage * (1 + fw * fh * 0.14)); i < c; i++) patch(q.sym(max(0, fw / 2 - 0.5)), fh * q.range(0.25, 0.8), min(0.5, fw * 0.3) * q.range(0.6, 1), min(0.42, fh * 0.3) * q.range(0.6, 1));
+    };
+    /* Broken-off patch with bare steel bars. */
+    const patch = (x, y, rx, ry) => b.group([x, y, 0], null, () => {
+      const O = blot(q, rx, ry, [7, 9, 13][d]); b.decal(O, { at: [0, 0, 0.01], mat: 'inner' }); b.decal(O.map(v => [v[0] * 0.8 + 0.01, v[1] * 0.78 - 0.01]), { at: [0, 0, 0.014], mat: 'joint' });
+      const bars = (n, L, up) => { for (let i = 0; i < n; i++) { const t = n > 1 ? lerp(-0.42, 0.42, i / (n - 1)) : 0, k = L * sqrt(1 - t * t * 1.4) * 0.74; b.box(up ? 0.018 : k * 2, up ? k * 2 : 0.018, 0.018, { at: up ? [t * rx * 1.3, 0, 0.016] : [0, t * ry * 1.3, 0.024], mat: 'rebar', bev: 0 }); } }; bars(max(2, round(rx / 0.14)), ry, true); bars(max(1, round(ry / 0.16)), rx, false);
+    });
+
+    // Piers: cap, shaft and footing, with bearings under the girders.
+    const cx = clamp(0.45 + w * 0.05, 0.5, 1.05);
+    for (const x of PX) {
+      const y1 = D(x) - U(x) - (type === 'slab' ? -0.01 : 0.07), cap = min(clamp(w * 0.09, 0.28, 0.85), y1 * 0.4), hw = max(0.25, min(W - 0.2, hold + 0.12)), foot = min(0.35, y1 * 0.2); if (y1 < 0.25) continue;
+      if (type !== 'slab') for (const z of type === 'box' ? [hold * 0.7, -hold * 0.7] : steps(-hold + 0.22, hold - 0.22, clamp(round(w / 1.8), 2, 7) - 1)) b.box(cx * 0.72, 0.09, 0.34, { at: [x, y1 + 0.035, z], mat: 'pad', bev: 0 });
+      let face = hw, sx = cx, pipe = hw * 0.5;
+      if (p.pier === 'hammer') {
+        const s = max(0.22, hw * 0.42), yk = max(foot, y1 - cap * 2.1); face = s; pipe = s * 0.6;
+        b.group([x, 0, 0], [0, 90, 0], () => b.extrude([[-s, 0], [s, 0], [s, yk], [hw, y1 - cap * 0.75], [hw, y1], [-hw, y1], [-hw, y1 - cap * 0.75], [-s, yk]], cx, { mat: 'pier', tint: q.sym(1), bev: 0.035, smooth: 25 }));
+        for (const e of [1, -1]) b.group([x + e * cx / 2, foot, 0], [0, e * 90, 0], () => marks(s * 2 - 0.08, yk - foot));
+        for (const e of [1, -1]) b.group([x, foot, e * s], [0, e > 0 ? 0 : 180, 0], () => marks(cx - 0.08, yk - foot, true));
+        b.box(cx + 0.7, foot, s * 2 + 0.7, { at: [x, foot / 2, 0], mat: 'pier', tint: -0.6, bev: 0.03 });
+      } else {
+        b.box(cx, cap, hw * 2, { at: [x, y1 - cap / 2, 0], mat: 'pier', tint: q.sym(1), bev: 0.03 });
+        if (p.pier === 'columns') {
+          const n = max(hw < 0.5 ? 1 : 2, round(hw * 2 / 2.4)), r = clamp(cx * 0.36, 0.16, 0.36), zc = n > 1 ? hw - r - 0.08 : 0; sx = r * 2; pipe = n > 1 ? zc : 0;
+          for (const z of n > 1 ? steps(-zc, zc, n - 1) : [0]) { b.cyl(r, y1 - cap + 0.02, b.seg(16, 8), { at: [x, (y1 - cap + 0.02) / 2, z], mat: 'pier', tint: q.sym(1), bev: 0 }); b.box(r * 2 + 0.4, foot, r * 2 + 0.4, { at: [x, foot / 2, z], mat: 'pier', tint: -0.6, bev: 0.03 }); if (d) for (let y = foot + 1.2; y < y1 - cap - 0.3; y += 1.2) b.cyl(r + 0.004, 0.018, b.seg(16, 8), { at: [x, y, z], mat: 'joint', bev: 0, caps: false, convex: false }); }
+        } else {
+          sx = cx * 0.8; face = max(0.2, hw - 0.12); pipe = face * 0.6; const o = sx * 0.3;
+          b.extrude([[-sx / 2, -face + o], [-sx / 2 + o, -face], [sx / 2 - o, -face], [sx / 2, -face + o], [sx / 2, face - o], [sx / 2 - o, face], [-sx / 2 + o, face], [-sx / 2, face - o]], y1 - cap + 0.02, { at: [x, (y1 - cap + 0.02) / 2, 0], rot: [-90, 0, 0], mat: 'pier', tint: q.sym(1), bev: 0, smooth: 20, convex: true });
+          for (const e of [1, -1]) b.group([x + e * sx / 2, foot, 0], [0, e * 90, 0], () => marks((face - o) * 2, y1 - cap - foot));
+          b.box(sx + 0.7, foot, face * 2 + 0.6, { at: [x, foot / 2, 0], mat: 'pier', tint: -0.6, bev: 0.03 });
+        }
+      }
+      if (p.pipes && y1 > 1) { // runs down in front of the cap, held by brackets
+        const r = 0.055, X = x + cx / 2 + r + 0.03, n = b.seg(8, 6), yt = D(X) - under + 0.02; b.sweep([[X, yt, pipe], [X, foot + 0.32, pipe], [X + 0.05, foot + 0.17, pipe], [X + 0.2, foot + 0.1, pipe]], r, n, { mat: 'steel', open: false });
+        for (let y = foot + 0.6; y < y1 - 0.1; y += 1.3) { const x0 = x + (y > y1 - cap ? cx : sx) / 2 - 0.02; b.box(X - x0 + r + 0.012, 0.045, r * 2 + 0.03, { at: [(x0 + X + r + 0.012) / 2, y, pipe], mat: 'steel', bev: 0, tint: -0.5 }); }
+      }
+    }
+
+    // End walls: a seat for the girders, a wall behind it, and cheeks that close the sides.
+    if (p.abut) for (const e of [1, -1]) {
+      const x = e * (l / 2 - at / 2), Y = D(e * (l / 2 - at)), y1 = arch ? Y - under + 0.02 : Y - U(e * ends) - (type === 'slab' ? -0.02 : 0.07), z = W - 0.1, foot = min(0.35, h * 0.12); if (y1 < 0.1) continue;
+      b.box(at, y1, z * 2, { at: [x, y1 / 2, 0], mat: 'pier', tint: q.sym(1), bev: 0.03 }); b.box(at + 0.3, foot, z * 2 + 0.1, { at: [e * (l / 2 - at / 2 - 0.15), foot / 2, 0], mat: 'pier', tint: -0.6, bev: 0.03 });
+      if (!arch && type !== 'slab') { const yb = D(e * ends) - under + 0.02; b.box(back - 0.02, yb - y1 + 0.1, z * 2, { at: [e * (l / 2 - back / 2 + 0.01), (yb + y1 - 0.1) / 2, 0], mat: 'pier', bev: 0 }); for (const s of [1, -1]) b.box(at, yb - y1 + 0.1, 0.16, { at: [x, (yb + y1 - 0.1) / 2, s * (z - 0.08)], mat: 'pier', tint: 0.3, bev: 0.02 }); for (const c of type === 'box' ? [hold * 0.7, -hold * 0.7] : steps(-hold + 0.22, hold - 0.22, clamp(round(w / 1.8), 2, 7) - 1)) b.box((at - back) * 0.6, 0.09, 0.34, { at: [e * (l / 2 - back - (at - back) * 0.45), y1 + 0.035, c], mat: 'pad', bev: 0 }); }
+      b.group([e * (l / 2 - at), foot, 0], [0, -e * 90, 0], () => marks(z * 2 - 0.1, y1 - foot, arch)); for (const s of [1, -1]) b.group([x, foot, s * z], [0, s > 0 ? 0 : 180, 0], () => marks(at - 0.08, y1 - foot, true));
+    }
+
+    // Open arch: ribs, columns up to the deck, and struts between the ribs.
+    if (arch) {
+      const a = l / 2 - (at || 0.25), y0 = min(0.7, h * 0.12), rz = clamp(w * 0.09, 0.22, 0.75), nr = w > 9 ? 3 : 2, zr = W - 0.35 - rz / 2, ZR = steps(-zr, zr, nr - 1), thick = x => lerp(0.36, 0.62, (x / a) ** 2) * clamp(l / 22, 0.6, 1.4), yc = D(0) - ts - thick(0) / 2 + 0.03, H = max(0.1, yc - y0), A = x => y0 + H * (1 - (x / a) ** 2), tall = x => thick(x) / 2 * hypot(1, 2 * H * x / a / a);
+      const X = steps(-a - (at ? 0.1 : 0), a + (at ? 0.1 : 0), [12, 22, 40][d]), low = x => max(0.02, A(x) - tall(x)); for (const z of ZR) { const Q = [[z - rz / 2, 0], [z + rz / 2, 0], [z + rz / 2, 1], [z - rz / 2, 1]], c = d ? b.bev(0.03) : 0; along(b, X, x => { const u = low(x), v = A(x) + tall(x); return c ? [[Q[0][0] + c, u], [Q[1][0] - c, u], [Q[1][0], u + c, 1], [Q[1][0], v - c, 1], [Q[1][0] - c, v], [Q[0][0] + c, v], [Q[0][0], v - c, 1], [Q[0][0], u + c, 1]] : Q.map(t => [t[0], t[1] ? v : u]); }, { mat: 'deck', tint: q.sym(1), smooth: 35 }); }
+      for (const e of [1, -1]) b.box(at + 0.75, y0 + 0.3, w - 0.3, { at: [e * (l / 2 - (at + 0.75) / 2), (y0 + 0.3) / 2, 0], mat: 'pier', tint: -0.5, bev: 0.05 });
+      const c = max(4, round(l / 2.4 / 2) * 2), bh = 0.3; for (let i = at ? 1 : 0; i <= (at ? c - 1 : c); i++) {
+        const x = clamp(-l / 2 + l * i / c, -l / 2 + 0.2, l / 2 - 0.2), yt = D(x) - ts, foot = abs(x) < a ? A(x) + tall(x) * 0.6 : y0; if (yt - bh - (A(x) + tall(x)) < 0.12 && abs(x) < a) continue;
+        b.box(0.32, bh + 0.02, zr * 2 + rz + 0.2, { at: [x, yt - bh / 2 + 0.01, 0], mat: 'deck', tint: -0.3, bev: 0.02 });
+        for (const z of ZR) b.box(0.28, yt - bh - foot + 0.02, rz * 0.85, { at: [x, (yt - bh + foot + 0.02) / 2, z], mat: 'deck', tint: q.sym(1), bev: 0.02 });
+        if (abs(x) < a && yt - A(x) > 1.2) b.box(0.24, min(0.32, tall(x) * 1.2), zr * 2, { at: [x, A(x), 0], mat: 'deck', tint: -0.4, bev: 0.02 });
+      }
+    }
+    for (const [s, z, y, r] of outer) for (let i = 0, c = round(damage * l / 5); i < c; i++) { const x = q.sym(l / 2 - 1.4), n = N[floor((x + l / 2) / bay)] + bay / 2; if (PX.some(t => abs(t - n) < 0.7)) continue; b.group([n, D(n) - y, s * z], [0, s > 0 ? 0 : 180, 0], () => patch(0, 0, q.range(0.3, 0.6), r * 0.75)); }
+
+    // Road and sidewalks
+    const thickSide = { barrier: 0.4, panel: 0.26, baluster: 0.26, rail: 0.24, none: 0.16 }[p.side], zo = W - 0.04, zi = zo - thickSide, sw = wide && p.walk ? clamp(zi * 0.3, 0.55, 1.6) : 0, zr = zi - sw, mr = p.road === 'asphalt' ? 'road' : 'walk';
+    beam(-l / 2, l / 2, rect(-zr - 0.02, zr + 0.02, top - 0.03, 0), { mat: mr });
+    /* Flat strip on the road between x0 and x1 of one bay. */
+    const flat = (x0, x1, z0, z1, y, mat) => b.push([[x0, D(x0 + 1e-6) + y, z0], [x0, D(x0 + 1e-6) + y, z1], [x1, D(x1 - 1e-6) + y, z1], [x1, D(x1 - 1e-6) + y, z0]], [{ v: [0, 1, 2, 3] }], { mat, over: true });
+    if (sw) for (const s of [1, -1]) {
+      const K = 0.15, zk = zr + 0.16; beam(-l / 2, l / 2, rect(s * zk, s * (zi + 0.02), top - 0.03, K - 0.008), { mat: 'walk' }); beam(-l / 2, l / 2, rect(s * zr, s * zk, top - 0.03, K), { mat: 'side', bev: 0.02 });
+      if (d) for (let i = 0; i < m; i++) for (let j = 0, c = [1, 2, 4][d]; j < c; j++) { const x = N[i] + bay * (j + 0.5) / c; flat(x - 0.007, x + 0.007, min(s * zk, s * zi), max(s * zk, s * zi), K - 0.002, 'joint'); }
+    }
+    if (p.road === 'slab') for (let i = 0; i < m; i++) { const x = N[i] + bay / 2; flat(x - 0.01, x + 0.01, -zr, zr, 0.005, 'joint'); if (i) flat(N[i], N[i] + 0.02, -zr, zr, 0.005, 'joint'); }
+    if (wide && p.lines !== 'none') for (let i = 0; i < m; i++) {
+      const x = N[i], X = x + bay; if (p.lines === 'dash') flat(x + bay * 0.22, X - bay * 0.22, -0.06, 0.06, 0.006, 'paint'); else for (const s of [1, -1]) flat(x, X, s * 0.12 - 0.05, s * 0.12 + 0.05, 0.006, 'paint');
+      if (zr > 2) for (const s of [1, -1]) flat(x, X, s * (zr - 0.24) - 0.05, s * (zr - 0.24) + 0.05, 0.006, 'paint');
+    }
+    // Steel joints across the road where the deck is split
+    for (const x of [...PX, -l / 2 + 0.12, l / 2 - 0.12]) b.group([x, D(x), 0], [0, 0, slope(D, x)], () => { b.box(0.2, 0.03, zr * 2, { at: [0, -0.005, 0], mat: 'steel', bev: 0 }); PS.quad(b, 0.035, zr * 2, { at: [0, 0.013, 0], rot: [-90, 0, 0], mat: 'pad' }); });
+    for (let i = 0; i < m; i++) { // cracks and potholes
+      const x = N[i] + bay / 2; b.group([x, D(x), 0], [0, 0, slope(D, x)], () => {
+        if (d && q.chance(0.3 + damage * 0.6)) { const L = q.range(0.5, 0.95) * min(bay, zr); b.crack([[0, L / 2], [-0.05, L * 0.14], [0.03, -L * 0.1], [0, -L / 2], [0.055, -L * 0.09], [-0.022, L * 0.15]], { at: [q.sym(bay * 0.16), 0.009, q.sym(zr * 0.5)], rot: [-90, q.range(0, 180), 0], mat: 'pad' }); }
+        if (q.next() < damage * 0.6) { const r = min(0.55, zr * 0.35, bay * 0.3) * q.range(0.6, 1), O = blot(q, r, r * 0.75, [7, 10, 14][d]), at = [q.sym(bay * 0.12), 0, q.sym(zr - r * 1.1)]; b.decal(O, { at: [at[0], 0.011, at[2]], rot: [-90, 0, 0], mat: 'inner' }); b.decal(O.map(v => [v[0] * 0.78, v[1] * 0.76]), { at: [at[0], 0.015, at[2]], rot: [-90, 0, 0], mat: 'joint' }); for (let j = 0; j < 2 + d * 2; j++) { const c = q.range(0.03, 0.09), t = q.range(0, 6.28); b.box(c * 1.4, c, c, { at: [at[0] + cos(t) * r * 1.05, c * 0.4, at[2] + sin(t) * r * 0.8], rot: [q.sym(20), q.range(0, 360), q.sym(20)], mat: 'inner', tint: q.sym(1), bev: c * 0.2 }); } }
+      });
+    }
+
+    // Sides, one bay at a time
+    if (p.side !== 'none') for (const s of [1, -1]) {
+      const f = b.fork(), bad = N.slice(1).map((_, i) => f.next() < damage * 0.55 && (i > 0 || damage > 0.6)), Z = v => v.map(t => [s * (zo - t[0]), t[1], t[2]]), y0 = top - 0.01, g = 0.008, cz = zo - thickSide / 2;
+      /* Broken stump of a wall with bars sticking out. */
+      const stump = (x0, x1, P, full) => {
+        const n = [4, 6, 10][d], X = steps(x0, x1, n), K = X.map((_, i) => clamp((i === 0 || i === n ? 0.6 : 0.24) + f.sym(0.2), 0.08, 0.85)), k = x => K[X.indexOf(x)], Q = Z(P), hi = max(...P.map(v => v[1])); along(b, X, x => Q.map(v => [v[0], D(x) + (v[1] > 0 ? v[1] * k(x) : v[1])]), { mat: 'side', smooth: 20, slot: j => P[j][1] > hi - 0.03 && P[(j + 1) % P.length][1] > hi - 0.03 ? 'inner' : undefined });
+        for (let i = 1; i < n; i++) if (d || i % 2) { const x = X[i] + f.sym(0.05), y = D(x) + full * k(X[i]) - 0.05, L = full * f.range(0.3, 0.7), a = f.sym(0.14), c = f.sym(0.14); b.sweep([[x, y, s * (zo - thickSide * 0.35)], [x + a * 0.3, y + L * 0.5, s * (zo - thickSide * 0.35) + c * 0.3], [x + a, y + L, s * (zo - thickSide * 0.35) + c]], 0.011, d ? 5 : 3, { mat: 'rebar' }); }
+        for (let i = 0; i < 1 + d * 2; i++) { const c = f.range(0.06, 0.16), x = f.range(x0 + 0.2, x1 - 0.2); b.box(c * 1.4, c, c * 1.1, { at: [x, D(x) + c * 0.35 + (sw ? 0.14 : 0), s * (zi - f.range(0.12, 0.45))], rot: [f.sym(25), f.range(0, 360), f.sym(25)], mat: 'inner', tint: f.sym(1), bev: c * 0.15 }); }
+      };
+      const post = (x, y1, t, deep, mat) => { const X = clamp(x, -l / 2 + t / 2, l / 2 - t / 2); b.box(t, y1 - y0, deep, { at: [X, D(X) + (y0 + y1) / 2, s * cz], mat, tint: f.sym(1), bev: 0.018 }); return X; };
+      const streaks = (x0, x1, y) => { if (p.stains) for (let i = 0, c = 1 + d; i < c; i++) { const x = f.range(x0 + 0.12, x1 - 0.12), a = f.range(0.02, 0.06), L = y * f.range(0.35, 0.95); b.group([x, D(x) + y, s * zo], [0, s > 0 ? 0 : 180, 0], () => b.decal([[-a, 0], [-a * 0.7, -L * 0.5], [0, -L], [a * 0.6, -L * 0.45], [a, 0]], { at: [0, 0, 0.004], mat: 'stain' })); } };
+      const S = [[0, y0], [0, sh], [0.17, sh], [0.23, sh * 0.42], [0.4, 0.13], [0.4, y0]];
+      for (let i = 0; i < m; i++) {
+        const x0 = N[i] + (i ? g : 0), x1 = N[i + 1] - (i < m - 1 ? g : 0), tint = f.sym(1);
+        if (p.side === 'barrier') { if (bad[i]) stump(x0, x1, S, sh); else { beam(x0, x1, Z(S), { mat: 'side', tint, bev: 0.022 }); streaks(x0, x1, sh - 0.03); } }
+        if (p.side === 'panel') {
+          const a = N[i] + 0.13, c = N[i + 1] - 0.13, P = [[0.05, y0], [0.05, sh - 0.1], [0.21, sh - 0.1], [0.21, y0]];
+          if (bad[i]) stump(a, c, P, sh); else { beam(a, c, Z(P), { mat: 'side', tint }); beam(a, c, Z([[0.02, y0], [0.02, 0.18], [0.24, 0.18], [0.24, y0]]), { mat: 'side', tint: -tint, bev: 0.02 }); beam(a - 0.02, c + 0.02, Z([[0, sh - 0.12], [0, sh], [0.26, sh], [0.26, sh - 0.12]]), { mat: 'side', tint: 0.5, bev: 0.02 });
+            for (const o of [0.05, 0.21]) { const n = max(1, round((c - a) / 1)), L = (c - a) / n; if (d && sh > 0.5) for (let j = 0; j < n; j++) { const X0 = a + L * j + 0.09, X1 = a + L * (j + 1) - 0.09, z = s * (zo - o + (o < 0.1 ? 0.004 : -0.004) ), t = 0.014, B = 0.25, T1 = sh - 0.19, face = (o < 0.1) === (s > 0); const line = (u0, u1, v0, v1) => { const V = [[u0, D(u0) + v0, z], [u1, D(u1) + v0, z], [u1, D(u1) + v1, z], [u0, D(u0) + v1, z]]; b.push(V, [{ v: face ? [0, 1, 2, 3] : [3, 2, 1, 0] }], { mat: 'joint', over: true }); }; line(X0, X1, B, B + t); line(X0, X1, T1 - t, T1); line(X0, X0 + t, B, T1); line(X1 - t, X1, B, T1); } } }
+        }
+        if (p.side === 'baluster') {
+          const a = N[i] + 0.14, c = N[i + 1] - 0.14, y1 = 0.16, y2 = sh - 0.13, H = y2 - y1, n = max(2, round((c - a) / 0.27)), r = min(0.075, H * 0.16); beam(a, c, Z([[0.02, y0], [0.02, y1], [0.24, y1], [0.24, y0]]), { mat: 'side', tint, bev: 0.02 });
+          if (!bad[i]) beam(a - 0.02, c + 0.02, Z([[0, sh - 0.13], [0, sh], [0.26, sh], [0.26, sh - 0.13]]), { mat: 'side', tint: 0.5, bev: 0.025 });
+          for (let j = 0; j < n; j++) { const x = lerp(a, c, (j + 0.5) / n), k = bad[i] ? (f.chance(0.45) ? 0 : f.range(0.15, 0.6)) : 1; if (!k) continue; const P = [[r, -0.01], [r, H * 0.1], [r * 0.6, H * 0.16], [r * 1.02, H * 0.36], [r * 0.5, H * 0.8], [r * 0.95, H * 0.88], [r * 0.95, H + 0.01]].filter(v => v[1] < H * k + 0.02); if (bad[i]) P.push([r * 0.5, H * k + 0.03]); b.lathe(P, b.seg(8, 5), { at: [x, D(x) + y1, s * cz], mat: 'side', tint: f.sym(1), caps: bad[i] ? undefined : false, smooth: 45 }); if (bad[i] && d) b.sweep([[x, D(x) + y1 + H * k, s * cz], [x + f.sym(0.06), D(x) + y1 + H * k + 0.2, s * cz + f.sym(0.06)]], 0.009, 4, { mat: 'rebar' }); }
+        }
+        if (p.side === 'rail') { beam(x0, x1, Z([[0, y0], [0, 0.22], [0.24, 0.22], [0.24, y0]]), { mat: 'side', tint, bev: 0.022 }); streaks(x0, x1, 0.2); }
+      }
+      if (p.side === 'panel' || p.side === 'baluster') N.forEach(x => { const X = post(x, sh + 0.05, 0.3, 0.32, 'side'); b.box(0.36, 0.07, 0.334, { at: [clamp(X, -l / 2 + 0.18, l / 2 - 0.18), D(X) + sh + 0.08, s * cz], mat: 'side', tint: 0.6, bev: 0.02 }); });
+      if (p.side === 'rail') {
+        const n = m * max(1, round(bay / 1.5)), rows = max(1, round((sh - 0.22) / 0.28)), z = s * cz, y1 = sh - 0.035, P = steps(-l / 2 + 0.06, l / 2 - 0.06, n), torn = (x) => bad[clamp(floor((x + l / 2) / bay), 0, m - 1)];
+        for (const x of P) { const lean = torn(x) ? -s * f.range(0, 22) : 0; b.group([x, D(x) + 0.21, z], [lean, 0, lean * 0.4], () => { b.box(0.05, y1 - 0.21, 0.07, { at: [0, (y1 - 0.21) / 2, 0], mat: 'steel', bev: 0.006 }); b.box(0.13, 0.02, 0.15, { at: [0, 0.018, 0], mat: 'steel', tint: -0.5, bev: 0.004 }); }); }
+        const runs = []; let from = 0; for (let i = 0; i <= m; i++) if (i === m || bad[i]) { if (i > from) runs.push([from, i]); from = i + 1; }
+        for (const [i, j] of runs) for (let r = 0; r <= rows; r++) { const lo = i ? N[i] - 0.1 : -l / 2, hi = j < m ? N[j] + 0.1 : l / 2; b.sweep(span(lo, hi).map(x => [x, D(x) + (r ? lerp(y1, 0.24, r / (rows + 0.6)) : y1), z]), r ? 0.018 : 0.036, b.seg(r ? 6 : 10, r ? 4 : 6), { mat: 'steel' }); }
+      }
+    } else for (const s of [1, -1]) beam(-l / 2, l / 2, rect(s * zi, s * zo, top - 0.01, 0.16), { mat: 'side', bev: 0.025 });
+    for (const x of b.parts) for (const v of x.V) v[2] = clamp(v[2], -W, W); // bent bars stay inside the width
+    finish(b, l);
   }
 });
 })();
