@@ -1,4 +1,4 @@
-/* Electronics: retro TV, computer monitor, PC tower, laptop, boombox, server rack, arcade cabinet, security camera, speaker, battery */
+/* Electronics: retro TV, computer monitor, PC tower, laptop, boombox, server rack, arcade cabinet, security camera, speaker */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, ball, quad, sheet, rrect, circle } = PS;
@@ -163,19 +163,6 @@ prop({
     b.group([0, 0.012, z], null, () => { b.box(w * 0.92, h * 0.95, 0.014, { at: [0, h / 2, 0], mat: 'front', bev: 0.005 }); const n = p.drivers, top = p.horn ? min(w * 0.42, h * 0.24) : 0, H = h * 0.92 - top, r = min(w * 0.37, H / n * 0.42); for (let i = 0; i < n; i++) cone(b, r, { at: [0, h * 0.04 + H / n * (i + 0.5), 0.007] });
       if (p.horn) { const y = h * 0.95 - top / 2; if (S1) { b.box(w * 0.76, top * 0.7, 0.014, { at: [0, y, 0.008], mat: 'metal', bev: 0.004 }); for (const [k, m, dz] of [[1, 'rubber', 0], [0.5, 'dome', 0.0008]]) quad(b, w * 0.64 * k, top * 0.5 * (k < 1 ? 0.7 : 1), { at: [0, y, 0.0162 + dz], mat: m }); } else cone(b, top * 0.32, { at: [0, y, 0.007] }); } });
     if (S1) { const c = min(w, d) * 0.16; for (const x of [1, -1]) for (const e of [1, -1]) for (const y of [0, 1]) b.box(c, c, c, { at: [x * (w / 2 - c / 2 + 0.005), y ? h + 0.012 - c / 2 + 0.005 : 0.012 + c / 2 - 0.005, e * (d / 2 - c / 2 + 0.005)], mat: 'metal', bev: c * 0.2 }); for (const s of [1, -1]) b.group([s * w / 2, h * 0.62, 0], [0, s * 90, 0], () => { b.box(d * 0.5, h * 0.11, 0.012, { at: [0, 0, 0.002], mat: 'front', bev: 0.004 }); b.sweep([[-d * 0.17, 0, 0.004], [-d * 0.16, 0, 0.034], [d * 0.16, 0, 0.034], [d * 0.17, 0, 0.004]], 0.011, b.seg(7, 5), { mat: 'metal' }); }); }
-  }
-});
-
-prop({
-  id: 'battery', name: 'Battery', cat: 'Electronics', style: { wonk: 0, grad: 0.25, edge: 0.4 },
-  params: [R('h', 'Height', 0.15, 1.2, 0.05, 0.5, 'm'), R('r', 'Radius', 0.05, 0.4, 0.01, 0.14, 'm'), S('type', 'Style', { cell: 'Classic cell', power: 'Power core' }, 'power'), R('bars', 'Charge', 0, 5, 1, 4), S('mark', 'Symbol', { bolt: 'Bolt', cross: 'Plus', none: 'None' }, 'bolt')],
-  colors: { shell: ['Case', '#2f3942', 0.45, 0.3], cap: ['Caps', '#f0a92e', 0.4, 0.4], metal: ['Contacts', '#c4ccd2', 0.28, 0.9], glow: ['Charge', '#66ffa6', 0.3, 0, 1.6], off: ['Empty bars', '#18211f', 0.6], glass: ['Core', '#4fe0c0', 0.2, 0, 1.1], ink: ['Symbol', '#fff3d6', 0.6] },
-  make(b, p) {
-    const { h, r } = p, seg = b.seg(20, 10);
-    if (p.type === 'cell') { b.lathe([[r * 0.94, 0], [r, h * 0.02], [r, h * 0.66], [r, h * 0.9], [r * 0.9, h * 0.93]], seg, { mat: 'shell', smooth: 45, slot: i => i > 1 ? 'cap' : 'shell' }); b.cyl(r * 0.38, h * 0.07, b.seg(12, 8), { at: [0, h * 0.96, 0], mat: 'metal', bev: h * 0.01 }); b.cyl(r * 0.8, h * 0.012, seg, { at: [0, h * 0.933, 0], mat: 'metal', bev: 0 }); }
-    else { for (const y of [h * 0.09, h * 0.85]) b.cyl(r, h * 0.18, 8, { at: [0, y, 0], phase: 22.5, mat: 'shell', bev: r * 0.1, smooth: 30 }); for (const y of [h * 0.185, h * 0.755]) b.cyl(r * 0.92, h * 0.03, 8, { at: [0, y, 0], phase: 22.5, mat: 'cap', bev: r * 0.03, smooth: 30 }); b.cyl(r * 0.66, h * 0.56, seg, { at: [0, h * 0.47, 0], mat: 'glass', bev: 0 }); for (let i = 0; i < 4; i++) { const a = PI / 4 + PI / 2 * i; b.box(r * 0.2, h * 0.6, r * 0.2, { at: [sin(a) * r * 0.78, h * 0.47, cos(a) * r * 0.78], rot: [0, a * 180 / PI, 0], mat: 'shell', bev: r * 0.04 }); } b.cyl(r * 0.45, h * 0.06, 8, { at: [0, h * 0.965, 0], phase: 22.5, mat: 'metal', bev: r * 0.05, smooth: 30 }); }
-    const n = 5, pw = r * 0.62, ph = h * 0.46, z = r * (p.type === 'cell' ? 0.985 : 0.92); b.box(pw, ph, r * 0.24, { at: [0, h * 0.42, z - r * 0.06], mat: 'shell', bev: r * 0.05 }); for (let i = 0; i < n; i++) b.box(pw * 0.72, ph / n * 0.62, r * 0.05, { at: [0, h * 0.42 - ph * 0.45 + ph * 0.9 * (i + 0.5) / n, z + r * 0.06], mat: i < p.bars ? 'glow' : 'off', bev: r * 0.015 });
-    if (PS.marks[p.mark]) b.group([0, 0, 0], [0, 180, 0], () => { const s = r * 0.8; b.box(s, s, r * 0.26, { at: [0, h * 0.47, z - r * 0.07], mat: 'cap', bev: r * 0.05 }); PS.mark(b, p.mark, s * 0.74, { at: [0, h * 0.47, z + r * 0.06 + 0.0014], mat: 'ink' }); });
   }
 });
 })();

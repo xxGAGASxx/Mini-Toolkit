@@ -1,4 +1,4 @@
-/* Walls: stone, castle, house, concrete, sci-fi and scrap walls, iron, chain-link and woven fences,
+/* Walls: stone, house, concrete, sci-fi and scrap walls, iron, chain-link and woven fences,
  * guardrail, gate, pillars. Straight pieces end exactly at their length, so copies line up side by side. */
 (function () {
 'use strict';
@@ -66,25 +66,6 @@ prop({
       if (p.moss) for (const [x, y, w] of tops) if (q.chance(0.45)) b.pillow(w * q.range(0.6, 0.95), 0.07, d * q.range(0.6, 0.9), 2 + b.detail, { at: [x, (p.cap ? h + 0.09 : y) + 0.005, q.sym(d * 0.1)], round: 0.5, mat: 'moss', tint: q.sym(1), fn: v => { v[1] += PS.noise(v[0] * 11, v[2] * 11, x, 5) * 0.012; } });
     };
     PS.run(b, p, l, d * 0.62, arm, () => pillar(b, d * 1.24, h * 1.06, { mat: 'stone', top: 'flat' }));
-  }
-});
-
-prop({
-  id: 'castle', name: 'Castle wall', cat: 'Walls', style: { wonk: 0.4, tint: 0.7, grad: 0.5, edge: 0.4 },
-  params: [R('l', 'Length', 1.2, 10, 0.2, 3, 'm'), R('h', 'Height', 1, 5, 0.1, 2.4, 'm'), R('d', 'Thickness', 0.3, 1.2, 0.05, 0.5, 'm'), ...PS.PLAN, R('block', 'Block size', 0.7, 2, 0.1, 1.2), R('merlons', 'Battlements', 0, 8, 1, 3), R('slits', 'Arrow slits', 0, 3, 1, 1), T('banner', 'Banner', true), S('mark', 'Banner symbol', { star: 'Star', flame: 'Flame', cross: 'Cross', bolt: 'Bolt', none: 'None' }, 'star')],
-  colors: { stone: ['Blocks', '#a5a39b', 0.95], stone2: ['Second block', '#918e87', 0.95], mortar: ['Gaps', '#64615b', 1], trim: ['Base and ledge', '#bcb8ad', 0.95], hole: ['Slits', '#1f1e1d', 1], cloth: ['Banner', '#c23a3a', 0.9], gold: ['Banner symbol', '#ffcf5a', 0.6], wood: ['Banner pole', '#8f5e33', 0.9] },
-  make(b, p) {
-    const { l, h, d } = p, H0 = 0.3 * p.block, rows = max(3, round(h / H0)), H = h / rows, n = max(2, round(l / (0.55 * p.block))), L = l / n, m = 0.007, k = b.wonk, arm = () => {
-      b.box(l - 0.012, h - 0.02, d - 0.05, { at: [0, h / 2 - 0.006, 0], mat: 'mortar', bev: 0 });
-      for (let r = 0; r < rows; r++) { const base = r === 0; for (let i = r % 2 ? -1 : 0; i < n * 2; i += 2) { const a = max(0, i), c = min(n * 2, i + 2); if (c <= a) continue; const x0 = -l / 2 + a * L / 2, x1 = -l / 2 + c * L / 2, f = b.fork(); b.box(x1 - x0 - m * 2, H - m * 2, d + (base ? 0.14 : f.sym(0.018) * k), { at: [(x0 + x1) / 2, H * (r + 0.5), f.sym(0.006) * k], rot: [0, base ? 0 : f.sym(0.5) * k, 0], mat: base ? 'trim' : f.chance(0.3) ? 'stone2' : 'stone', tint: f.sym(1), bev: 0.02 * p.block }); } }
-      const lh = 0.13; for (let i = 0; i < n; i++) { const f = b.fork(); b.box(L - m * 2, lh, d + 0.16, { at: [-l / 2 + L * (i + 0.5), h + lh / 2, 0], mat: 'trim', tint: f.sym(0.7), bev: 0.024 }); }
-      const c = p.merlons, mw = c ? min(l / c * 0.56, 0.9) : 0, mh = min(0.62, h * 0.24); for (let i = 0; i < c; i++) { const x = -l / 2 + l / c * (i + 0.5), y = h + lh, f = b.fork(); b.box(mw, mh, d * 0.94, { at: [x, y + mh / 2 - 0.004, 0], rot: [0, f.sym(0.8) * k, 0], mat: 'stone', tint: f.sym(1), bev: 0.028 }); b.box(mw + 0.08, 0.11, d + 0.06, { at: [x, y + mh + 0.05, 0], mat: 'trim', tint: f.sym(1), top: [0.88, 0.72], bev: 0.02 }); }
-      const sh = min(0.8, h * 0.36), sy = h * 0.56, slots = p.slits, z = d / 2 + 0.012 * k; for (const s of [0, 180]) b.group([0, 0, 0], [0, s, 0], () => { for (let i = 0; i < slots; i++) { const x = -l / 2 + l / slots * (i + 0.5) + (p.banner && slots % 2 && i === (slots - 1) / 2 ? l * 0.22 * (s ? -1 : 1) : 0); b.box(0.36, sh + 0.24, 0.03, { at: [x, sy, z], mat: 'trim', bev: 0.012, back: false }); b.decal([[-0.045, -sh / 2], [0.045, -sh / 2], [0.045, sh / 2], [-0.045, sh / 2]], { at: [x, sy, z + 0.0165], mat: 'hole' }); b.decal([[-0.11, -0.035], [0.11, -0.035], [0.11, 0.035], [-0.11, 0.035]], { at: [x, sy + 0.04, z + 0.018], mat: 'hole' }); } });
-      if (p.banner) { const w = min(0.62, l * 0.24), bl = h * 0.58, y = h * 0.9, zb = d / 2 + 0.075, x = slots % 2 ? -l * 0.14 : 0, V = [], F = [], N = 4 + b.detail * 3; b.cyl(0.022, w + 0.16, b.seg(8, 6), { at: [x, y, zb], rot: [0, 0, 90], mat: 'wood', bev: 0.005 }); for (const s of [-1, 1]) b.box(0.03, 0.05, 0.12, { at: [x + s * w * 0.36, y, zb - 0.045], mat: 'wood', bev: 0.006 });
-        for (let i = 0; i <= N; i++) { const t = i / N, z2 = zb + 0.026 + sin(t * 4.2) * 0.022; for (const u of [-1, 0, 1]) V.push([x + u * w / 2, y + 0.02 - bl * t + (i === N && u === 0 ? w * 0.28 : 0), z2]); } for (const u of V.slice()) V.push([u[0], u[1], u[2] - 0.012]); const o = (N + 1) * 3; for (let i = 0; i < N; i++) { for (let j = 0; j < 2; j++) { const a = i * 3 + j; F.push({ v: [a + 3, a + 4, a + 1, a] }, { v: [o + a, o + a + 1, o + a + 4, o + a + 3] }); } F.push({ v: [i * 3 + 2, i * 3 + 5, o + i * 3 + 5, o + i * 3 + 2].reverse() }, { v: [i * 3, i * 3 + 3, o + i * 3 + 3, o + i * 3] }); } b.push(V, F, { mat: 'cloth', smooth: 60 });
-        const gy = y + 0.02 - bl * 0.42, gz = zb + 0.026 + sin(0.42 * 4.2) * 0.022; if (PS.marks[p.mark]) PS.marks[p.mark].forEach(g => b.extrude(g.map(v => [v[0] * w * 0.6, v[1] * w * 0.6]), 0.014, { at: [x, gy, gz + 0.004], rot: [-1, 0, 0], mat: 'gold', bev: 0.003, back: false })); }
-    };
-    PS.run(b, p, l, d * 0.72, arm, () => { const s = d * 1.44; pillar(b, s, h + 0.13 + (p.merlons ? min(0.62, h * 0.24) : 0), { mat: 'stone', cap: 'trim', top: 'pyramid' }); });
   }
 });
 

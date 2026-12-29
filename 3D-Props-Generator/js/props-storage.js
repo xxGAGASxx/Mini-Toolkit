@@ -6,18 +6,63 @@ const { min, max, sin, cos, PI, round, abs, sqrt } = Math;
 
 const WOOD = { wood: ['Planks', '#c98a4b', 0.85], frame: ['Frame', '#a4652f', 0.85], woodDark: ['Gaps and grain', '#5b3418', 0.95], metal: ['Metal', '#6f7681', 0.45, 0.8] };
 
+/* Steel caps on the eight corners of a crate. f is the width of its frame. */
+const crateCorners = (b, p, f) => {
+  const { w, h, d } = p;
+  const c = f * 1.12, t = f * 0.09 + 0.004;
+  for (const x of [-1, 1]) for (const y of [0, 1]) for (const z of [-1, 1]) {
+    b.box(c, c, c, { at: [x * (w / 2 - c / 2 + t), y ? h - c / 2 + t : c / 2 - 0.001, z * (d / 2 - c / 2 + t)], mat: 'metal', bev: c * 0.13 });
+    b.stud(f * 0.12, [x * (w / 2 - c / 2 + t), y ? h - c / 2 + t : c / 2, z * (d / 2 + t)], z > 0 ? 'z' : '-z');
+    b.stud(f * 0.12, [x * (w / 2 + t), y ? h - c / 2 + t : c / 2, z * (d / 2 - c / 2 + t)], x > 0 ? 'x' : '-x');
+  }
+};
+/* Steel crate: a frame of beams with pressed sheets set into it. */
+const metalCrate = (b, p) => {
+  const { w, h, d } = p, f = min(p.frame, min(w, h, d) * 0.24), ft = f * 0.42, back = 0.012, hollow = p.top !== 'closed', q = b.fork(), flip = q.chance(0.5);
+  const scratch = (W, H, z) => { if (!b.detail) return; const l = min(W, H) * q.range(0.12, 0.3) + 0.02, t = min(0.004, l * 0.04); b.crack([[-l / 2, 0], [0, -t], [l / 2, 0], [l * 0.1, t]], { mat: 'scratch', at: [q.sym(max(W - l, 0) / 2), q.sym(H * 0.36), z + 0.0012], rot: [0, 0, W > H * 3 ? q.sym(6) : q.range(-40, 40)] }); };
+  const panel = (W, H, o) => { // the outer frame plane is z = 0, as on the wooden crate
+    const iw = W - (o.inset || 0), in2 = iw - f * 2, y2 = H - f * 2, z0 = -ft * 0.8, zr = -ft * 0.42; // sheet, and the top of its pressed relief
+    b.box(iw - ft * 1.2, H - ft * 0.4, back + ft * 0.2, { at: [0, 0, (z0 - ft - back) / 2], mat: 'panel', bev: 0, tint: q.sym(0.4), back: hollow || 'flat' });
+    const raised = (rw, rh, x, y) => b.box(rw, rh, zr - z0 + 0.004, { at: [x, y, (z0 + zr) / 2 - 0.002], mat: 'panel', bev: (zr - z0) * 0.7, back: false });
+    if (p.sheet === 'ribs') { const n = max(2, round(p.ribs * in2 / (w - f * 2))), g = in2 / n; for (let i = 0; i < n; i++) raised(g * 0.56, y2 * 0.88, g * (i - (n - 1) / 2), 0); }
+    if (p.sheet === 'plate') raised(in2 * 0.8, y2 * 0.8, 0, 0);
+    const beam = (l, x, y, rot, z, wide, thick) => b.group([x, y, z], [0, 0, rot], () => { b.box(l, f * (wide || 1), ft * (thick || 1), { mat: 'beam', tint: q.sym(0.35), bev: f * 0.07, back: 'flat' }); if (q.next() < b.wear * 1.6) scratch(l * 0.8, f * 0.7, ft * (thick || 1) / 2); });
+    for (const e of [1, -1]) { beam(H, e * (iw / 2 - f / 2), 0, 90, -ft / 2); beam(in2, 0, e * (H / 2 - f / 2), 0, -ft / 2); }
+    if (o.side) {
+      const t = Math.atan2(y2 - f * 0.9, in2 - f * 0.9) * 180 / PI, l = Math.hypot(in2, y2) - f * 1.05, D = s => beam(l, 0, 0, t * s, -ft * 0.62 - (s < 0 ? 0.004 : 0), 0.8, 0.8);
+      if (p.brace === 'diag') D(o.flip ? -1 : 1); if (p.brace === 'cross') { D(1); D(-1); } if (p.brace === 'mid') beam(in2, 0, 0, 0, -ft / 2 - 0.003);
+      const m = min(W, H) * 0.42, top = -ft * 0.08, sign = (sw, sh) => b.box(sw, sh, top - z0, { at: [0, 0, (top + z0) / 2], mat: 'beam', tint: -0.5, bev: f * 0.05, back: false }); // stands in front of the bracing
+      if (o.mark && p.mark !== 'none') { sign(m * 1.22, m * 1.22); PS.mark(b, p.mark, m, { mat: 'paint', at: [0, 0, top + 0.0015] }); }
+      if (o.grip && p.grips) { const g = min(in2 * 0.5, y2 * 0.7, 0.34), k = g * 0.055, out = top + k * 2.6; sign(g * 1.25, g * 0.62); b.sweep([[-g * 0.42, g * 0.1, top - k], [-g * 0.42, g * 0.06, out], [-g * 0.36, -g * 0.12, out], [g * 0.36, -g * 0.12, out], [g * 0.42, g * 0.06, out], [g * 0.42, g * 0.1, top - k]], k, b.seg(8, 5), { mat: 'metal' }); }
+    }
+    if (p.nails) { // rivets along the frame, clear of the corner caps
+      const row = (l, put) => { const a = l / 2 - f * (p.corners ? 1.5 : 0.5), n = max(1, round(a * 2 / max(f * 1.9, 0.16))); for (let i = 0; i <= n; i++) put(a * (i / n * 2 - 1)); }, r = f * 0.1;
+      for (const e of [1, -1]) { row(H, y => b.stud(r, [e * (iw / 2 - f / 2), y, 0], 'z')); row(iw - f * 2, x => abs(x) < in2 / 2 - r && b.stud(r, [x, e * (H / 2 - f / 2), 0], 'z')); }
+    }
+    for (let i = 0; i < 3; i++) if (q.next() < b.wear * 1.6 && p.sheet !== 'ribs') scratch(in2 * 0.7, y2 * 0.7, p.sheet === 'plate' ? zr : z0);
+  };
+  [[0, d / 2], [w / 2, 0], [0, -d / 2], [-w / 2, 0]].forEach(([x, z], i) => b.group([x, h / 2, z], [0, i * 90, 0], () => panel(i % 2 ? d : w, h, { side: true, inset: i % 2 ? ft * 2 : 0, flip: i % 2 ? !flip : flip, mark: i % 2 === 0, grip: i % 2 === 1 })));
+  const lid = () => panel(w - ft * 2 - 0.006, d - ft * 2 - 0.006, {});
+  if (!hollow) b.group([0, h - 0.004, 0], [-90, 0, 0], lid);
+  b.box(w - ft * 2, 0.02, d - ft * 2, { at: [0, ft * 0.5 + 0.01, 0], mat: 'panel', bev: 0 });
+  if (p.top === 'ajar') b.group([w * 0.16, h + ft + back + 0.003, d * 0.05], [-90, 14 + q.sym(6), 0], lid);
+  if (p.corners) crateCorners(b, p, f);
+};
+
 prop({
   id: 'crate', name: 'Crate', cat: 'Industrial',
   params: [
+    S('type', 'Type', { wood: 'Wood', metal: 'Metal' }, 'wood'),
     R('w', 'Width', 0.4, 2.4, 0.05, 1, 'm'), R('h', 'Height', 0.4, 2.4, 0.05, 1, 'm'), R('d', 'Depth', 0.4, 2.4, 0.05, 1, 'm'),
-    R('planks', 'Planks per side', 2, 9, 1, 4), R('frame', 'Frame width', 0.05, 0.2, 0.01, 0.12, 'm'),
+    Object.assign(R('planks', 'Planks per side', 2, 9, 1, 4), { when: p => p.type === 'wood' }), Object.assign(S('sheet', 'Panels', { ribs: 'Ribbed', plate: 'Raised plate', flat: 'Flat' }, 'ribs'), { when: p => p.type === 'metal' }), Object.assign(R('ribs', 'Ribs per side', 2, 10, 1, 5), { when: p => p.type === 'metal' && p.sheet === 'ribs' }), R('frame', 'Frame width', 0.05, 0.2, 0.01, 0.12, 'm'),
     S('brace', 'Bracing', { none: 'None', diag: 'Diagonal', cross: 'Cross', mid: 'Middle bar' }, 'diag'),
     S('top', 'Top', { closed: 'Closed', open: 'Open', ajar: 'Lid moved aside' }, 'closed'),
     S('mark', 'Painted mark', { none: 'None', arrow: 'This way up', star: 'Star', cross: 'Cross', flame: 'Flame', bolt: 'Bolt' }, 'none'),
-    T('corners', 'Metal corners', true), T('nails', 'Nails', true)
+    T('corners', 'Metal corners', true), T('nails', 'Nails or rivets', true), Object.assign(T('grips', 'Handles', true), { when: p => p.type === 'metal' })
   ],
-  colors: Object.assign({}, WOOD, { paint: ['Paint', '#f3ead7', 0.8] }),
+  colors: Object.assign({}, WOOD, { paint: ['Paint', '#f3ead7', 0.8], panel: ['Steel panels', '#a3b1b3', 0.5, 0.25], beam: ['Steel frame', '#6d7a82', 0.45, 0.35], scratch: ['Scratches', '#d3dadb', 0.4, 0.4] }),
   make(b, p) {
+    if (p.type === 'metal') { metalCrate(b, p); return; }
     const { w, h, d } = p, f = min(p.frame, min(w, h, d) * 0.24), ft = f * 0.42, pt = 0.035, B = Math.floor(b.rng.next() * 2);
     const hollow = p.top !== 'closed';
     if (!hollow) b.box(w - ft * 2 - pt, h - ft * 2 - pt, d - ft * 2 - pt, { at: [0, h / 2, 0], mat: 'woodDark', bev: 0 });
@@ -46,14 +91,7 @@ prop({
     if (!hollow) b.group([0, h - 0.004, 0], [-90, 0, 0], lid);
     b.group([0, ft + pt + 0.01, 0], [-90, 0, 0], () => { const n = max(2, round(p.planks * d / h)), ph = (d - ft * 2) / n; if (hollow) for (let i = 0; i < n; i++) b.plank(w - ft * 2, ph * 0.96, pt, { at: [0, -(d - ft * 2) / 2 + ph * (i + 0.5), -pt / 2], both: true }); });
     if (p.top === 'ajar') b.group([w * 0.16, h + ft + pt + 0.004, d * 0.05], [-90, 14 + b.rng.sym(6), 0], lid);
-    if (p.corners) {
-      const c = f * 1.12, t = f * 0.09 + 0.004;
-      for (const x of [-1, 1]) for (const y of [0, 1]) for (const z of [-1, 1]) {
-        b.box(c, c, c, { at: [x * (w / 2 - c / 2 + t), y ? h - c / 2 + t : c / 2 - 0.001, z * (d / 2 - c / 2 + t)], mat: 'metal', bev: c * 0.13 });
-        b.stud(f * 0.12, [x * (w / 2 - c / 2 + t), y ? h - c / 2 + t : c / 2, z * (d / 2 + t)], z > 0 ? 'z' : '-z');
-        b.stud(f * 0.12, [x * (w / 2 + t), y ? h - c / 2 + t : c / 2, z * (d / 2 - c / 2 + t)], x > 0 ? 'x' : '-x');
-      }
-    }
+    if (p.corners) crateCorners(b, p, f);
   }
 });
 
