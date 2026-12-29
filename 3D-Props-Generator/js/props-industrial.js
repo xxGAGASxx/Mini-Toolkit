@@ -29,7 +29,7 @@ const branches = (b, p, h, o) => {
         if (job === 'gauge' && p.gauge) b.group([mid, 0, 0], [0, 180, 0], () => o.dial(q));
       });
     }
-    if (p.stands) for (const f of free > r * 12 ? [0.15, 0.85] : [0.85]) o.stand(x0 + free * f, turn ? (deg === 180 ? 1 : -1) * (br + far) / 2 : 0, (n - 1) * gap + r * 2.6);
+    if (p.stands) for (const f of free > r * 12 ? [0.15, 0.85] : [0.85]) o.stand(x0 + free * f, turn ? (deg === 180 ? 1 : -1) * (br + far) / 2 : 0, n);
   });
   if (turn) b.group([(X - far) / 2, 0, (far - X) / 2], null, () => {
     leg(180, 'gauge'); leg(-90, 'valve');
@@ -43,13 +43,27 @@ const branches = (b, p, h, o) => {
 
 prop({
   id: 'pipeline', name: 'Pipes and valve', cat: 'Industrial', style: { wonk: 0.1, grad: 0.35, edge: 0.4 },
-  params: [R('l', 'Length', 0.8, 6, 0.1, 2.2, 'm'), S('plan', 'Layout', { straight: 'Straight', turn: '90° turn', cross: 'Cross' }, 'straight'), R('r', 'Pipe radius', 0.04, 0.4, 0.01, 0.12, 'm'), R('h', 'Height', 0.2, 2, 0.05, 0.6, 'm'), S('ends', 'Ends', { straight: 'Straight', down: 'Into the ground', up: 'Upward' }, 'down'), Object.assign(R('pipes', 'Parallel pipes', 1, 3, 1, 1), { when: p => p.plan !== 'cross' }), T('valve', 'Valve', true), R('turn', 'Valve turn', 0, 360, 10, 20, '°'), T('gauge', 'Gauge', true), T('stands', 'Supports', true)],
+  params: [R('l', 'Length', 0.8, 6, 0.1, 2.2, 'm'), S('plan', 'Layout', { straight: 'Straight', turn: '90° turn', cross: 'Cross' }, 'straight'), R('r', 'Pipe radius', 0.04, 0.4, 0.01, 0.12, 'm'), Object.assign(R('h', 'Height', 0.2, 2, 0.05, 0.6, 'm'), { when: p => p.ends !== 'straight' || p.stands && p.support === 'floor' }), S('ends', 'Ends', { straight: 'Straight', down: 'Into the ground', up: 'Upward' }, 'down'), Object.assign(R('pipes', 'Parallel pipes', 1, 3, 1, 1), { when: p => p.plan !== 'cross' }), T('valve', 'Valve', true), R('turn', 'Valve turn', 0, 360, 10, 20, '°'), T('gauge', 'Gauge', true), T('stands', 'Supports', true),
+    Object.assign(S('support', 'Support type', { floor: 'Floor', hang: 'Hanging' }, 'floor'), { when: p => p.stands }), Object.assign(R('rod', 'Hanger length', 0.1, 3, 0.05, 0.5, 'm'), { when: p => p.stands && p.support === 'hang' })],
   colors: { pipe: ['Pipes', '#4f8a5b', 0.45, 0.3], pipe2: ['Second pipe', '#c2703a', 0.5, 0.4], flange: ['Flanges', '#7f8b92', 0.4, 0.75], bolt: ['Bolts', '#b9c1c6', 0.35, 0.8], wheel: ['Valve wheel', '#d63c30', 0.45, 0.2], metal: ['Gauge case', '#d1a94c', 0.3, 0.8], dial: ['Dial', '#fbf6e8', 0.6], ink: ['Dial marks', '#2b2f33', 0.7], red: ['Needle', '#e0382c', 0.5], stand: ['Supports', '#59636b', 0.55, 0.4] },
   make(b, p) {
     const { l, r } = p, h = max(p.h, r * 1.6), n = p.pipes, seg = b.seg(16, 8), gap = r * 3.1, br = r * 1.9;
     const valve = () => { ball(b, r * 1.55, { rot: [0, 0, 90], mat: 'flange' }); b.cyl(r * 0.75, r * 1.1, b.seg(12, 8), { at: [0, r * 1.7, 0], mat: 'flange', bev: r * 0.08 }); b.cyl(r * 0.95, r * 0.24, 6, { at: [0, r * 2.2, 0], mat: 'flange', bev: r * 0.05, smooth: 25 }); b.cyl(r * 0.18, r * 1.1, 7, { at: [0, r * 2.8, 0], mat: 'bolt', bev: 0 }); for (const s of [1, -1]) b.cyl(r * 1.35, r * 0.3, seg, { at: [s * r * 1.3, 0, 0], rot: [0, 0, 90], mat: 'flange', bev: r * 0.05 }); };
     const dial = q => { b.cyl(r * 1.16, r * 0.5, seg, { rot: [0, 0, 90], mat: 'flange', bev: r * 0.06 }); b.cyl(r * 0.2, r * 1.2, 8, { at: [0, r * 1.5, 0], mat: 'metal', bev: 0 }); gauge(b, r * 0.95, q.range(0.3, 0.8), { at: [0, r * 2.7, -r * 0.2] }); };
-    const stand = (x, z, W) => { for (const s of [1, -1]) b.box(r * 0.4, h, r * 0.4, { at: [x, h / 2, z + s * W / 2], mat: 'stand', bev: r * 0.06 }); b.box(r * 0.5, r * 0.4, W, { at: [x, h - r * 1.18, z], mat: 'stand', bev: r * 0.06 }); for (const s of [1, -1]) b.box(r * 1.1, r * 0.18, r * 1.1, { at: [x, r * 0.09, z + s * W / 2], mat: 'stand', bev: r * 0.04 }); };
+    /* Supports under n pipes side by side, centered on z. */
+    const legs = (x, z, n) => { const W = (n - 1) * gap + r * 2.6; for (const s of [1, -1]) b.box(r * 0.4, h, r * 0.4, { at: [x, h / 2, z + s * W / 2], mat: 'stand', bev: r * 0.06 }); b.box(r * 0.5, r * 0.4, W, { at: [x, h - r * 1.18, z], mat: 'stand', bev: r * 0.06 }); for (const s of [1, -1]) b.box(r * 1.1, r * 0.18, r * 1.1, { at: [x, r * 0.09, z + s * W / 2], mat: 'stand', bev: r * 0.04 }); };
+    /* Crossbar on two threaded rods from the ceiling. The rods pass outside the flanges and the valve, and are long enough to keep the wheel and the gauge below the ceiling. */
+    const hanger = (x, z, n) => {
+      const W = (n - 1) * gap + r * 3.8, top = h + r + max(p.rod, p.valve || p.gauge ? r * 2.9 : 0), low = h - r * 1.75, bar = h - r * 1.18, t = clamp(r * 0.1, 0.006, 0.02);
+      b.box(r * 0.5, r * 0.4, W + r * 0.7, { at: [x, bar, z], mat: 'stand', bev: r * 0.06 });
+      for (let k = 0; k < n; k++) b.cyl(r * 1.14, r * 0.36, seg, { at: [x, h, z + (k - (n - 1) / 2) * gap], rot: [0, 0, 90], mat: 'stand', bev: r * 0.04 });
+      for (const s of [1, -1]) {
+        const c = z + s * W / 2; b.cyl(t, top - low, b.seg(8, 5), { at: [x, (top + low) / 2, c], mat: 'bolt', bev: 0 });
+        for (const y of [bar + r * 0.2 + t * 0.7, bar - r * 0.2 - t * 0.7, top - r * 0.18 - t * 0.7]) b.cyl(t * 2.1, t * 1.4, 6, { at: [x, y, c], mat: 'bolt', bev: t * 0.2, smooth: 25 });
+        b.box(r * 1.1, r * 0.18, r * 1.1, { at: [x, top - r * 0.09, c], mat: 'stand', bev: r * 0.04 });
+      }
+    };
+    const stand = p.support === 'hang' ? hanger : legs;
     if (p.plan !== 'straight') { branches(b, p, h, { br, gap, seg, valve, dial, stand }); PS.drop(b); return; }
     for (let k = 0; k < n; k++) { const z = (k - (n - 1) / 2) * gap, m = k % 2 ? 'pipe2' : 'pipe', q = b.fork(); b.group([0, h, z], null, () => {
       const dy = p.ends === 'down' ? -1 : p.ends === 'up' ? 1 : 0, bend = dy !== 0, x = l / 2, P = [], c = 3 + b.detail * 2, up = p.ends === 'up' ? h * 0.7 + br : h; if (bend) { P.push([-x, dy * up, 0]); for (let i = 0; i <= c; i++) { const a = PI / 2 * i / c; P.push([-x + br - cos(a) * br, dy * (br - sin(a) * br), 0]); } for (let i = c; i >= 0; i--) { const a = PI / 2 * i / c; P.push([x - br + cos(a) * br, dy * (br - sin(a) * br), 0]); } P.push([x, dy * up, 0]); } else P.push([-x, 0, 0], [x, 0, 0]); b.sweep(P, r, seg, { mat: m, up: [0, 0, 1], smooth: 70 });
@@ -59,7 +73,7 @@ prop({
       if (p.gauge && k === n - 1) { const gx = inner * 0.24; b.group([gx, 0, 0], null, () => dial(q)); }
     }); }
     if (p.valve) b.moving('ValveWheel', [-(l - (p.ends === 'straight' ? r * 0.8 : br * 2.4)) * 0.16, h + r * 3.25, (n - 1) / 2 * gap], [0, p.turn, 0], () => wheel(b, r * 1.35));
-    if (p.stands) { const W = (n - 1) * gap + r * 2.6, xs = l > 1.6 ? [-l * 0.3, l * 0.3] : [l * 0.02]; for (const x of xs) stand(x, 0, W); }
+    if (p.stands) for (const x of l > 1.6 ? [-l * 0.3, l * 0.3] : [l * 0.02]) stand(x, 0, n);
     PS.drop(b);
   }
 });
