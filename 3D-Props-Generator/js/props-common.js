@@ -104,7 +104,7 @@ PS.noise = (x, y, z, s) => {
 PS.drop = b => {
   let lo = 1e9; for (const p of b.parts) if (p.node === 0) for (const v of p.V) lo = Math.min(lo, v[1]);
   for (const p of b.parts) if (p.node === 0) for (const v of p.V) v[1] -= lo;
-  for (const n of b.nodes) if (n.at) n.at = [n.at[0], n.at[1] - lo, n.at[2]];
+  for (const n of b.nodes) if (n.at && !n.up) n.at = [n.at[0], n.at[1] - lo, n.at[2]];
 };
 /* Clips a 2D polygon to a rectangle centerd on the origin. */
 PS.clipRect = (poly, w, h) => {

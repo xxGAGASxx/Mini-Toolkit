@@ -166,10 +166,11 @@ class Builder {
   group(at, rot, fn, scale) {
     const old = this.m; this.m = matMul(old, xform(at, rot, scale)); fn(); this.m = old;
   }
-  /* A moving part: built closed in its own space, then rotated about its pivot. */
-  moving(name, at, rot, fn) {
+  /* A moving part: built closed in its own space, then rotated about its pivot. With child set, it hangs on the moving part
+   * that is being built, as a wheel does on a door, and `at` and `rot` are relative to that part. */
+  moving(name, at, rot, fn, child) {
     const old = this.m, on = this.node;
-    this.nodes.push({ name, at, rot }); this.node = this.nodes.length - 1; this.m = IDENT;
+    this.nodes.push({ name, at, rot, up: child ? on : 0 }); this.node = this.nodes.length - 1; this.m = IDENT;
     fn(); this.m = old; this.node = on;
   }
   push(V, F, o) {
@@ -589,7 +590,7 @@ function build(def, state) {
   if (b.cull) cullHidden(parts);
 
   let Y0 = 1e9, Y1 = -1e9;
-  const nodeM = b.nodes.map(n => n.at ? xform(n.at, n.rot) : null);
+  const nodeM = []; for (const n of b.nodes) { const m = n.at ? xform(n.at, n.rot) : null; nodeM.push(n.up ? matMul(nodeM[n.up], m) : m); }
   const posed = p => nodeM[p.node] ? p.V.map(v => apply(nodeM[p.node], v)) : p.V;
   for (const p of parts) for (const v of posed(p)) { Y0 = min(Y0, v[1]); Y1 = max(Y1, v[1]); }
   const H = Y1 - Y0 || 1;
@@ -621,6 +622,7 @@ function build(def, state) {
 
   // Moving parts are deformed in their posed place, then taken back to pivot space.
   const slots = {}, nodes = b.nodes.map(n => ({ name: n.name, at: n.at || [0, 0, 0], rot: n.rot || [0, 0, 0], faces: [] }));
+  b.nodes.forEach((n, i) => { if (n.up) { nodes[i].up = nodes[n.up]; nodes[i].m = nodeM[i]; } });
   const lin = {};
   for (const s in def.colors) lin[s] = hexLin(state.colors[s] || def.colors[s][1]);
   // A bent prop keeps its pivot under its base instead of under its leaning middle.
@@ -653,7 +655,7 @@ function build(def, state) {
     });
     for (const w of world) cloud.push(w);
   });
-  const live = nodes.filter((n, i) => i === 0 || n.faces.length);
+  const live = nodes.filter((n, i) => i === 0 || n.faces.length || nodes.some(k => k.up === n && k.faces.length));
   return { nodes: live, slots, tris, lo, hi, foot, bendLimit, arcLimit: b.arcLimit, canChip: b.canChip, canCrack: b.canCrack, cloud, colors: lin, def, state };
 }
 function invApply(m, p) { // rigid inverse
@@ -705,12 +707,13 @@ function compile(model, opt) {
     };
   };
   const body = { name: st.name || model.def.id, at: off, rot: [0, 0, 0], faces: [], kids: [] };
+  const made = new Map(); // moving parts by node, so that children find their parent
   model.nodes.forEach((n, i) => {
     let faces = n.faces.map(conv);
     faces.forEach(f => use(f.s));
     if (i === 0) { body.faces.push(...faces); return; }
-    if (opt.split) { body.kids.push({ name: n.name, at: n.at, rot: n.rot, faces, kids: [] }); return; }
-    const m = xform(n.at, n.rot), r = xform([0, 0, 0], n.rot);
+    if (opt.split) { const k = { name: n.name, at: n.at, rot: n.rot, faces, kids: [] }; made.set(n, k); (n.up ? made.get(n.up) : body).kids.push(k); return; }
+    const m = n.m || xform(n.at, n.rot), r = m.map((x, j) => j % 4 === 3 ? 0 : x);
     body.faces.push(...faces.map(f => ({ p: f.p.map(p => apply(m, p)), n: f.n.map(p => apply(r, p)), c: f.c, s: f.s, g: f.g })));
   });
   // Bake the pivot shift into the vertices so the root node stays at the origin.

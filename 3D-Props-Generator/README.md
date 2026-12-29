@@ -33,7 +33,8 @@ It works straight from disk. To host it, copy the folder to any static server.
 - Vertex colors are linear in GLB. In FBX they follow the "Color values for" setting,
   because programs read plain FBX color numbers differently.
 - Moving parts (lids, doors, valve wheels) can be exported as child objects with
-  their pivot on the hinge.
+  their pivot on the hinge. A part can hang on another one, as the wheel of a bunker door does:
+  pass `true` as the last argument of `b.moving()` inside the parent.
 - The collision hull is one convex mesh named `UCX_<name>_00`.
 
 ## Add a prop
