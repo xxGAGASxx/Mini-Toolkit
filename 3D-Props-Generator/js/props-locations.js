@@ -1,4 +1,4 @@
-/* Locations: pieces of places to walk through. Tunnel.
+/* Locations: pieces of places to walk through. Tunnel, and what the sewer in props-sewer.js shares with it (PS.place).
  *
  * Everything that covers a wall or a floor is laid out flat, on a sheet with the coordinates u and v, and then put in place.
  * A sheet is { at(u, v, d), flip, lines }: at() returns the point d above the sheet, flip tells that a polygon that runs
@@ -185,7 +185,8 @@ const finish = (b, q, g, w) => {
   }
   cr.out(b, 'groove', { over: true });
 };
-/* Cut through the wall at one end of a tube: the lining, then the rock round it. s is 1 at the front and -1 at the back. */
+/* Cut through the wall at one end of a tube: the lining, then the rock round it. s is 1 at the front and -1 at the back.
+ * w.seal closes the step between the two. */
 const cap = (b, q, g, w, s) => {
   const { f, S: L, T: t, R: r, kind } = w, z = s > 0 ? w.z1 : w.z0, E = { at: (u, v, d) => { const p = f.P(u, -v); return [p[0], p[1], z + s * d]; }, flip: s < 0 }, n = new Net(), us = f.cuts(0, L, b.detail ? 0.2 : 9);
   if (kind === 'brick' || kind === 'plaster' || kind === 'stone') { // rings of bricks
@@ -193,7 +194,7 @@ const cap = (b, q, g, w, s) => {
     for (let j = 0; j < rings; j++) for (let i = 0; i < rows; i++) pad(n, E, rect(L * i / rows + 0.005, L * (i + 1) / rows - 0.005, t * j / rings + (j ? 0.005 : 0.016), t * (j + 1) / rings - 0.005), PS.noise(i * 0.9, j * 3.3, 0.5, 4) > 0.3 ? st ? 'stone2' : 'brick2' : st ? 'stone' : 'brick', { d0: -0.012, d1: 0, bev: 0.005, k: 0.92 + PS.noise(i * 3.7, j * 7.1, 0.5, 9) * 0.16, raw: true, wall: false });
     n.out(b, 'mortar', { smooth: 30 });
   } else { skin(n, E, us, [0, t * 0.5, t], [], kind === 'rock' ? 'rock' : 'concrete', { k: (u, v) => 0.8 + PS.noise(u * 2.3, v * 5, 0.5, 6) * 0.14 }); n.out(b, 'concrete'); }
-  if (r) { const m = new Net(); skin(m, E, f.cuts(0, L, 9), [t, t + r], [], 'rock', { y: -0.05, k: () => 0.4 }); cobbles(b, q, m, E, [0, L, t, t + r], clamp(r * 0.6, 0.12, 0.3), [], { d0: -0.05, d1: 0, rough: 0.02, slots: ['rock', 'rock2'] }); m.out(b, 'rock', { smooth: 30 }); }
+  if (r) { const m = new Net(); if (w.seal) skin(m, { at: (u, v) => { const p = f.P(u, -t); return [p[0], p[1], z + s * v]; }, flip: s > 0 }, f.cuts(0, L, 9), [-0.06, -0.005], [], 'rock', { k: () => 0.5 }); skin(m, E, f.cuts(0, L, 9), [t, t + r], [], 'rock', { y: -0.05, k: () => 0.4 }); cobbles(b, q, m, E, [0, L, t, t + r], clamp(r * 0.6, 0.12, 0.3), [], { d0: -0.05, d1: 0, rough: 0.02, slots: ['rock', 'rock2'] }); m.out(b, 'rock', { smooth: 30 }); }
 };
 /* Outside of a tube: rough rock, or the plain back of the lining. */
 const outside = (b, q, w, O, z0, z1, holes) => {
@@ -227,6 +228,15 @@ const rib = (b, q, f, I, z, s0, s1, kind, rw, rd, rust, feet, end, zoom) => {
 };
 /* Parts of [a, c] outside the gaps, each a list [from, to]. */
 const between = (a, c, gaps, least) => { let list = [[a, c]]; for (const [x, y] of gaps) list = list.flatMap(([p, r]) => y <= p || x >= r ? [[p, r]] : [[p, x], [y, r]]); return list.filter(([p, r]) => r - p > least); };
+
+/* Oval lamp in a cage, L long. It stands on y = 0 and points up. */
+const bulb = (b, L) => {
+  const k = b.detail;
+  b.cyl(0.5, 0.05, b.seg(14, 8), { at: [0, 0.025, 0], scale: [L * 0.8, 1, L * 1.25], mat: 'iron', bev: 0.012 }); PS.ball(b, 0.5, { seg: 14, from: 0, scale: [L * 0.6, L * 0.62, L], at: [0, 0.045, 0], mat: 'lamp', caps: false, rings: [2, 4, 6][k] });
+  if (k) for (const y of [-0.28, 0, 0.28]) { const w = sqrt(1 - (y / 0.62) ** 2); b.sweep(lines(-90, 90, 30).map(a => [sin(a / DEG) * L * 0.37 * w, 0.045 + cos(a / DEG) * L * 0.36 * w, y * L * 1.6]), 0.006, 4, { mat: 'iron' }); } if (k) b.sweep(lines(-90, 90, 22).map(a => [0, 0.05 + cos(a / DEG) * L * 0.37, sin(a / DEG) * L * 0.56]), 0.006, 4, { mat: 'iron' });
+};
+/* What other places are built from. */
+PS.place = { when, pt, area, keep, hole, rect, lines, Net, skin, film, pad, cobbles, rivet, finish, cap, outside, rib, between, bulb };
 
 /* ---------- tunnel ---------- */
 
@@ -369,10 +379,7 @@ prop({
       if (!p.lamps) return; const sl = clamp(p.pipes ? last + 0.24 : lerp(from, top, 0.55), s0 + 0.5, max(s0 + 0.5, half ? S1 - 0.2 : f.all / 2)), n = p.lamps, L = clamp(p.w * 0.05, 0.12, 0.24), N = norm([...sub([...f.P(sl, 0.1), 0], [...f.P(sl, 0), 0])]), done = [];
       for (let i = 0; i < n; i++) {
         let z = lerp(-Z, Z, (i + 0.5) / n); for (const y of zs) if (abs(y - z) < rw / 2 + L * 0.75) z = y + (z < y || y > Z - 1 ? -1 : 1) * (rw / 2 + L * 0.8); if (abs(z) > Z - L * 0.7 || done.some(y => abs(y - z) < L * 1.4) || holes.some(H => H.lo[0] - 0.1 < z + L && H.hi[0] + 0.1 > z - L && H.lo[1] - 0.1 < sl + L * 0.5 && H.hi[1] + 0.1 > sl - L * 0.5)) continue; done.push(z);
-        b.group([...f.P(sl, -0.004), z], [0, 0, atan2(-N[0], N[1]) * DEG], () => { // y points into the tunnel
-          b.cyl(0.5, 0.05, b.seg(14, 8), { at: [0, 0.025, 0], scale: [L * 0.8, 1, L * 1.25], mat: 'iron', bev: 0.012 }); PS.ball(b, 0.5, { seg: 14, from: 0, scale: [L * 0.6, L * 0.62, L], at: [0, 0.045, 0], mat: 'lamp', caps: false, rings: [2, 4, 6][k] });
-          if (k) for (const y of [-0.28, 0, 0.28]) { const w = sqrt(1 - (y / 0.62) ** 2); b.sweep(lines(-90, 90, 30).map(a => [sin(a / DEG) * L * 0.37 * w, 0.045 + cos(a / DEG) * L * 0.36 * w, y * L * 1.6]), 0.006, 4, { mat: 'iron' }); } if (k) b.sweep(lines(-90, 90, 22).map(a => [0, 0.05 + cos(a / DEG) * L * 0.37, sin(a / DEG) * L * 0.56]), 0.006, 4, { mat: 'iron' });
-        });
+        b.group([...f.P(sl, -0.004), z], [0, 0, atan2(-N[0], N[1]) * DEG], () => bulb(b, L)); // y points into the tunnel
       }
       if (done.length) { const y = sl + L * 0.4 + 0.05 < (half ? S1 : f.all) - 0.05 ? sl + L * 0.4 + 0.02 : sl, a = f.P(y, 0.014), gaps = [...vents.filter(H => H.hi[1] + 0.1 > y && H.lo[1] - 0.1 < y).map(H => [H.lo[0] - 0.08, H.hi[0] + 0.08]), ...zs.map(z => [z - rw / 2 + 0.01, z + rw / 2 - 0.01])]; for (const [c, e] of between(-Z, Z, gaps, 0.06)) b.sweep([[a[0], a[1], c], [a[0], a[1], e]], 0.011, 5, { mat: 'groove' }); } // cable from lamp to lamp
     }

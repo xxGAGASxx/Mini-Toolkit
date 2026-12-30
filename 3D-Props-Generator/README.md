@@ -19,7 +19,8 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/props-buildings.js` | The first buildings, and the doors, windows, ladders and lattices that `props-power.js` and `props-military.js` share (`PS.building`) |
 | `js/nature-kit.js` | Pieces the Nature props are built from: weathered stone, bark, moss, leaves, blades (`PS.nature`) |
 | `js/props-grounds.js` | Modular ground blocks, a surface on soil on rock, concrete or metal on bricks, or stone on soil, and the layered walls and paving they share |
-| `js/props-locations.js` | Places to walk through: the tunnel, whose bricks, plaster, plates and ribs are laid out flat and then put on its curved wall |
+| `js/props-locations.js` | Places to walk through: the tunnel, whose bricks, plaster, plates and ribs are laid out flat and then put on its curved wall. It shares these pieces with the sewer (`PS.place`) |
+| `js/props-sewer.js` | The sewer: straight pieces, bends and junction chambers with a channel and walkways |
 | `js/vehicle-kit.js` | Pieces the Vehicles props are built from: body shell with wheel arches, windows and lettering that follow the body, wheels, lamps, truck frame (`PS.vehicle`) |
 | `js/export-glb.js` | glTF 2.0 binary writer |
 | `js/export-fbx.js` | FBX 7.4 binary writer |
@@ -66,6 +67,10 @@ so they snap to a grid. Back sides are front pieces turned by 180°.
 
 Tunnels with the same section, ground and wall thickness fit each other end to end along Z, whatever their seed and length.
 Set Rib places to "Away from the ends" for ribs that keep their spacing from one piece to the next.
+
+Sewer pieces join in the same way when their shape, width, height, walls, ground, walkways, channel and water agree. Bends turn
+along their length; the openings of a chamber have the section of the other pieces. The base pivot is the middle of the path, or
+of the chamber. "Cut open" takes off one side, or the ceiling of a chamber; switch it off for pieces to walk through.
 
 A select can bring its own defaults, as the species of a tree does. List them in `looks`; settings the
 user has not touched follow the choice:

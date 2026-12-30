@@ -52,7 +52,7 @@ const curve = (b, from, l, deg) => {
       lo[0] = Math.min(lo[0], v[0]); hi[0] = Math.max(hi[0], v[0]); lo[1] = Math.min(lo[1], v[2]); hi[1] = Math.max(hi[1], v[2]);
     }
   }
-  for (const x of parts) for (const v of x.V) { v[0] -= (lo[0] + hi[0]) / 2; v[2] -= (lo[1] + hi[1]) / 2; }
+  for (const x of parts) for (const v of x.V) { v[0] -= (lo[0] + hi[0]) / 2; v[2] -= (lo[1] + hi[1]) / 2; } b.arcMid = [-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2]; // where the middle of the path has gone
   return held;
 };
 /* Ball or part of one. o.from is the start angle in degrees (-90 is the bottom), o.ry squashes the height. */
