@@ -119,7 +119,7 @@ const pDeform = () => {
   $('p-deform').replaceChildren(...kids);
 };
 /* Notes under sliders whose value is held back by the prop's proportions. */
-const limits = () => { if (!model) return; for (const k in ONLY) { const c = $('c-s-' + k); if (c) c.closest('.row').hidden = !model[ONLY[k]]; } for (const [id, v, why] of [['bend-note', model.bendLimit, 'This prop is too wide to bend further in this direction.'], ['arc-note', model.arcLimit, 'Make the wall longer or thinner to curve it further.']]) { const n = $(id); if (n) { n.hidden = !v; n.textContent = 'Held at ' + Math.floor(v) + '°. ' + why; } } };
+const limits = () => { if (!model) return; for (const k in ONLY) { const c = $('c-s-' + k); if (c) c.closest('.row').hidden = !model[ONLY[k]]; } for (const [id, v, why] of [['bend-note', model.bendLimit, 'This prop is too wide to bend further in this direction.'], ['arc-note', model.arcLimit, 'Make it longer or thinner to curve it further.']]) { const n = $(id); if (n) { n.hidden = !v; n.textContent = 'Held at ' + Math.floor(v) + '°. ' + why; } } };
 
 /* Color moods work on the prop's original palette */
 const hsl = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return [0, 0, l]; return [(mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6, d / (l > 0.5 ? 2 - mx - mn : mx + mn), l]; };

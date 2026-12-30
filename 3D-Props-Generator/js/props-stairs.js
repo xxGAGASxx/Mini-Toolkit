@@ -1,4 +1,5 @@
-/* Stairs: wooden, metal, concrete. Each comes straight, with a half landing (turns back) or a quarter landing (turns 90°).
+/* Stairs: wooden, metal, concrete, and a catwalk. Each of the stairs comes straight, with a half landing (turns back) or a
+ * quarter landing (turns 90°). The catwalk has its own layouts and uses the steps and railings of the metal stairs.
  *
  * plan() splits the climb into flights and a landing and lists the railing runs; the props only dress it.
  * It works in the space of the first flight: x climbs, z points to the right, y = 0 is the ground.
@@ -15,6 +16,20 @@ const LAYOUT = (type, h, w) => [S('plan', 'Layout', { straight: 'Straight', half
 const RAIL = (styles, def) => [S('rail', 'Railing', styles, def), when(S('sides', 'Railing sides', { both: 'Both', left: 'Left', right: 'Right' }, 'both'), p => p.rail !== 'none'), when(R('rh', 'Railing height', 0.5, 1.3, 0.05, 0.9, 'm'), p => p.rail !== 'none')];
 
 /* ---------- layout ---------- */
+/* Collects railing runs. e is the distance from the edge to the middle of a railing. flat() adds a level run at height y
+ * between two points [x, z], climb() one beside a flight, z from its middle. */
+const rails = e => {
+  const posts = [], segs = [];
+  const post = (x, z, foot, line) => { let o = posts.find(q => hypot(q.x - x, q.z - z) < 0.02); if (!o) posts.push(o = { x, z, foot, line }); o.line = max(o.line, line); };
+  const run = (A, B, o) => { const len = hypot(B[0] - A[0], B[1] - A[1]); if (len < 0.02) return; const g = Object.assign({ A, len, yaw: atan2(A[1] - B[1], B[0] - A[0]) / RAD, at: d => [lerp(A[0], B[0], d / len), lerp(A[1], B[1], d / len)] }, o); post(...A, g.foot(0), g.line(0)); post(...B, g.foot(len), g.line(len)); segs.push(g); };
+  const flat = (A, B, y) => run(A, B, { line: () => y, foot: () => y, snap: d => d, spots: gap => { const l = hypot(B[0] - A[0], B[1] - A[1]), c = max(1, round(l / gap)); return Array.from({ length: c - 1 }, (_, i) => l * (i + 1) / c); } });
+  const climb = (f, z) => { const { r, t } = f; // from the middle of the first step, or from the landing, to the end of the flight
+    const u0 = f.hang ? -e : t / 2, u1 = f.to ? f.L + e : f.L - min(e, t / 2), c = cos(f.rot * RAD), q = sin(f.rot * RAD), at = u => [f.at[0] + c * u + q * z, f.at[2] - q * u + c * z];
+    const spots = gap => { const m = max(1, round(t / gap)), l = []; for (let k = 0; k < f.n; k++) for (let j = 0; j < m; j++) { const d = (k + (j + 0.5) / m) * t - u0; if (d > 0.06 && d < u1 - u0 - 0.06) l.push(d); } return l; };
+    run(at(u0), at(u1), { slope: true, line: d => f.y0 + r + (u0 + d) * r / t, foot: d => f.y0 + r * clamp(floor((u0 + d) / t + 1e-6) + 1, 0, f.to ? f.n + 1 : f.n), snap: d => (floor((u0 + d) / t) + 0.5) * t - u0, spots });
+  };
+  return { posts, segs, flat, climb };
+};
 /* e is the distance from the edge of the stairs to the middle of a railing. Returns
  *   r, t       height and depth of a step (r is rounded so that whole steps fill the height)
  *   flights    { n, y0, at, rot, to, hang }: n steps from level y0; `to` when a landing follows, `hang` when one comes before
@@ -32,21 +47,13 @@ const plan = (p, e) => {
   }
   for (const f of flights) Object.assign(f, { r, t, w, L: f.n * t });
 
-  const posts = [], segs = [];
-  const post = (x, z, foot, line) => { let o = posts.find(q => hypot(q.x - x, q.z - z) < 0.02); if (!o) posts.push(o = { x, z, foot, line }); o.line = max(o.line, line); };
-  const run = (A, B, o) => { const len = hypot(B[0] - A[0], B[1] - A[1]); if (len < 0.02) return; const g = Object.assign({ A, len, yaw: atan2(A[1] - B[1], B[0] - A[0]) / RAD, at: d => [lerp(A[0], B[0], d / len), lerp(A[1], B[1], d / len)] }, o); post(...A, g.foot(0), g.line(0)); post(...B, g.foot(len), g.line(len)); segs.push(g); };
-  const flat = (A, B) => run(A, B, { line: () => y, foot: () => y, snap: d => d, spots: gap => { const l = hypot(B[0] - A[0], B[1] - A[1]), c = max(1, round(l / gap)); return Array.from({ length: c - 1 }, (_, i) => l * (i + 1) / c); } });
-  const climb = (f, z) => { // from the middle of the first step, or from the landing, to the end of the flight
-    const u0 = f.hang ? -e : t / 2, u1 = f.to ? f.L + e : f.L - min(e, t / 2), c = cos(f.rot * RAD), q = sin(f.rot * RAD), at = u => [f.at[0] + c * u + q * z, f.at[2] - q * u + c * z];
-    const spots = gap => { const m = max(1, round(t / gap)), l = []; for (let k = 0; k < f.n; k++) for (let j = 0; j < m; j++) { const d = (k + (j + 0.5) / m) * t - u0; if (d > 0.06 && d < u1 - u0 - 0.06) l.push(d); } return l; };
-    run(at(u0), at(u1), { slope: true, line: d => f.y0 + r + (u0 + d) * r / t, foot: d => f.y0 + r * clamp(floor((u0 + d) / t + 1e-6) + 1, 0, f.to ? f.n + 1 : f.n), snap: d => (floor((u0 + d) / t) + 0.5) * t - u0, spots });
-  };
+  const { posts, segs, flat, climb } = rails(e), level = (A, B) => flat(A, B, y);
   if (p.rail !== 'none') for (const side of [1, -1]) { // 1 is the right side of the first flight
     if (p.sides === 'left' && side > 0 || p.sides === 'right' && side < 0) continue;
     climb(flights[0], side * a); if (!turn) continue; climb(flights[1], side * a);
     if (side === s) { // round the outside of the landing
-      const far = L + deep - e, z = s * a, z2 = back ? -s * (off + a) : -s * a; flat([L + e, z], [far, z]); flat([far, z], [far, z2]); if (back) flat([far, z2], [L + e, z2]);
-    } else if (back) flat([L + e, -s * a], [L + e, -s * (off - a)]);
+      const far = L + deep - e, z = s * a, z2 = back ? -s * (off + a) : -s * a; level([L + e, z], [far, z]); level([far, z], [far, z2]); if (back) level([far, z2], [L + e, z2]);
+    } else if (back) level([L + e, -s * a], [L + e, -s * (off - a)]);
   }
   return { n, r, t, w, s, off, flights, land, posts, segs };
 };
@@ -181,46 +188,55 @@ prop({
 });
 
 /* ---------- metal ---------- */
+/* Steel steps w wide, for the settings tread, side, risers and stripes. deck() lays a walking surface, flight() builds a
+ * flight in its own space. tt is the thickness of a surface, D how far channels reach below the steps, long what lies between them. */
+const metal = (b, p, q, w) => {
+  const d = b.detail, tt = 0.034, kind = p.tread, fl = 0.05, web = 0.012, D = 0.07, channel = p.side === 'channel', zw = w / 2 - fl + web / 2, long = channel ? (w - fl * 2) : w;
+  /* Walking surface with its top at y. A step is a small one, a landing is cut into panels. */
+  const deck = (x0, x1, z0, z1, y, big) => {
+    const lx = x1 - x0, lz = z1 - z0, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+    if (kind === 'wood') boards(b, x0, x1, z0, z1, y, tt, 0.15);
+    else if (kind === 'plate') {
+      b.box(lx, tt, lz, { at: [xm, y - tt / 2, zm], mat: 'deck', bev: 0.005, tint: q.sym(0.6) });
+      if (d) { const u = d === 2 ? 0.085 : 0.12, a = max(1, floor((lx - 0.07) / u)), c = floor((lz - 0.05) / u), k = u * 0.36; for (let i = 0; i < a; i++) for (let j = 0; j < c; j++) b.decal([[-k, 0], [0, -k * 0.26], [k, 0], [0, k * 0.26]], { at: [xm + 0.02 + (i - (a - 1) / 2) * u, y + 0.002, zm + (j - (c - 1) / 2) * u], rot: [-90, (i + j) % 2 ? 45 : -45, 0], mat: 'mark' }); }
+    } else {
+      const O = { mat: 'deck', bev: 0 }; for (const s of [1, -1]) { b.box(0.012, tt, lz, Object.assign({ at: [xm + s * (lx / 2 - 0.006), y - tt / 2, zm] }, O)); b.box(lx - 0.024, tt, 0.01, Object.assign({ at: [xm, y - tt / 2, zm + s * (lz / 2 - 0.005)] }, O)); }
+      const a = round(lx / (big ? [0.16, 0.08, 0.055] : [0.1, 0.055, 0.04])[d]), c = round(lz / (big ? [0.4, 0.22, 0.15] : [0.25, 0.13, 0.09])[d]);
+      for (let i = 1; i < a; i++) b.box(0.006, tt * 0.85, lz - 0.02, Object.assign({ at: [x0 + lx * i / a, y - tt * 0.43 - 0.001, zm] }, O)); for (let j = 1; j < c; j++) b.box(lx - 0.024, 0.008, 0.008, { at: [xm, y - 0.006, z0 + lz * j / c], mat: 'mark', bev: 0 });
+    }
+  };
+  const edge = (x, y, len) => { if (p.stripes) b.box(0.036, 0.012, len, { at: [x + 0.017, y - 0.003, 0], mat: 'stripe', bev: 0.002 }); };
+  /* C-shaped channel along the lines of a side board, its flanges pointing outwards (s). */
+  const flange = (P, up, z) => b.extrude(P.map(v => [v[0], v[1] - (up ? web : 0)]).concat(P.slice().reverse().map(v => [v[0], v[1] + (up ? 0 : web)])), fl, { at: [0, 0, z], mat: 'beam', bev: 0.002, tint: 0.4, smooth: 25 });
+
+  const flight = f => on(b, f, () => {
+    const { r, t } = f;
+    if (channel) { const B = board(f, D, 0.03); for (const s of [1, -1]) {
+      b.extrude(B.P, web, { at: [0, 0, s * zw], mat: 'beam', bev: 0, tint: q.sym(0.4), smooth: 25 }); const z = s * (w / 2 - fl / 2); flange(B.up.slice().reverse(), true, z); if (B.low.length > 1) flange(B.low, false, z);
+      if (d) for (let k = 1; k <= f.n; k++) for (const u of [0.3, 0.7]) b.stud(0.009, [(k - 1 + u) * t, k * r - tt - 0.02, s * (zw + web / 2)], s > 0 ? 'z' : '-z', { mat: 'bolt' });
+      if (!f.hang) { b.box(0.16, 0.012, fl + 0.06, { at: [0.08, 0.006, s * (w / 2 - fl / 2 - 0.03)], mat: 'beam', bev: 0.002, tint: -0.4 }); b.stud(0.011, [0.12, 0.012, s * (w / 2 - fl - 0.028)], 'y', { mat: 'bolt' }); }
+    } } else if (p.side === 'plate') for (const s of w > 2 ? [1, 0, -1] : [1, -1]) b.extrude(stepped(f, tt, 0.006, tt + 0.13), 0.016, { at: [0, 0, s * (w / 2 - 0.05)], mat: 'beam', bev: 0.002, tint: q.sym(0.4), smooth: 25 });
+    else for (const z of w > 2 ? [-w * 0.27, w * 0.27] : [0]) {
+      const lo = tt + 0.02, h = 0.17, P = under(f, lo + h), x0 = f.hang ? 0 : 0.03, y0 = f.hang ? -lo : max(0, x0 * r / t - lo), end = f.n * r - lo;
+      b.extrude((y0 > 0 && !f.hang ? [[x0, 0]] : []).concat(P, [[f.L, end]], y0 > 0 || f.hang ? [[x0, y0]] : [[max(x0, lo * t / r), 0]]).filter((v, i, l) => { const u = l[(i + 1) % l.length]; return hypot(v[0] - u[0], v[1] - u[1]) > 1e-3; }), 0.13, { at: [0, 0, z], mat: 'beam', bev: 0.01, tint: q.sym(0.4), smooth: 25 });
+      for (let k = 1; k <= f.n; k++) { const a = (k - 1) * t + 0.05, c = k * t - 0.01, ln = x => max(f.hang || k > 1 ? -9 : 0, x * r / t - lo - 0.01); b.extrude([[a, ln(a)], [c, ln(c)], [c, k * r - tt], [a, k * r - tt]], 0.05, { at: [0, 0, z], mat: 'beam', bev: 0.003, tint: 0.4 }); b.box(t - 0.05, 0.012, min(0.42, w * 0.5), { at: [(k - 0.5) * t, k * r - tt - 0.006, z], mat: 'beam', bev: 0.002, tint: 0.4 }); }
+    }
+    for (let k = 1; k <= f.n + (f.to ? 1 : 0); k++) {
+      const x = (k - 1) * t, y = k * r; if (p.risers) b.box(0.006, r - tt + 0.004, long, { at: [x + 0.003, y - tt - (r - tt) / 2 + 0.002, 0], mat: 'deck', bev: 0, tint: -0.5 });
+      if (k <= f.n) deck(x - 0.012, k < f.n || f.to ? x + t - (p.risers ? 0 : 0.008) : f.L, -long / 2, long / 2, y, false); edge(x - 0.013, y, long - 0.004);
+    }
+  });
+  return { flight, deck, tt, D, channel, long };
+};
+
 prop({
   id: 'metalstairs', name: 'Metal stairs', cat: 'Stairs', style: { wonk: 0.1, wear: 0.2, grad: 0.35, edge: 0.4 },
   params: [...LAYOUT('half', 3, 1), S('tread', 'Steps', { plate: 'Tread plate', grate: 'Grating', wood: 'Boards' }, 'plate'), S('side', 'Side beams', { channel: 'Channels', plate: 'Stepped plates', beam: 'Center beam' }, 'channel'), T('risers', 'Closed risers', false),
     ...RAIL({ pipe: 'Pipes', bars: 'Bars', cable: 'Cables', glass: 'Glass', none: 'None' }, 'pipe'), when(T('legs', 'Landing posts', true), turns), T('stripes', 'Marked step edges', true)],
   colors: { deck: ['Steps', '#8b979d', 0.45, 0.7], mark: ['Tread pattern', '#b9c3c7', 0.4, 0.7], beam: ['Side beams', '#3f5a66', 0.5, 0.5], leg: ['Landing posts', '#4d5a61', 0.55, 0.5], rail: ['Railing', '#d1a02f', 0.45, 0.3], stripe: ['Step edges', '#f0b62f', 0.6], glass: ['Glass', '#a9cbd2', 0.12, 0.1], wood: ['Boards', '#b98550', 0.9], woodDark: ['Grain', '#54331a', 0.95], bolt: ['Bolts', '#d5dadd', 0.35, 0.8] },
   make(b, p) {
-    const L = plan(p, 0.05), { r, t, w, land } = L, q = b.fork(1), d = b.detail, tt = 0.034, kind = p.tread, fl = 0.05, web = 0.012, D = 0.07, channel = p.side === 'channel', zw = w / 2 - fl + web / 2, long = channel ? (w - fl * 2) : w;
-    /* Walking surface with its top at y. A step is a small one, a landing is cut into panels. */
-    const deck = (x0, x1, z0, z1, y, big) => {
-      const lx = x1 - x0, lz = z1 - z0, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
-      if (kind === 'wood') boards(b, x0, x1, z0, z1, y, tt, 0.15);
-      else if (kind === 'plate') {
-        b.box(lx, tt, lz, { at: [xm, y - tt / 2, zm], mat: 'deck', bev: 0.005, tint: q.sym(0.6) });
-        if (d) { const u = d === 2 ? 0.085 : 0.12, a = max(1, floor((lx - 0.07) / u)), c = floor((lz - 0.05) / u), k = u * 0.36; for (let i = 0; i < a; i++) for (let j = 0; j < c; j++) b.decal([[-k, 0], [0, -k * 0.26], [k, 0], [0, k * 0.26]], { at: [xm + 0.02 + (i - (a - 1) / 2) * u, y + 0.002, zm + (j - (c - 1) / 2) * u], rot: [-90, (i + j) % 2 ? 45 : -45, 0], mat: 'mark' }); }
-      } else {
-        const O = { mat: 'deck', bev: 0 }; for (const s of [1, -1]) { b.box(0.012, tt, lz, Object.assign({ at: [xm + s * (lx / 2 - 0.006), y - tt / 2, zm] }, O)); b.box(lx - 0.024, tt, 0.01, Object.assign({ at: [xm, y - tt / 2, zm + s * (lz / 2 - 0.005)] }, O)); }
-        const a = round(lx / (big ? [0.16, 0.08, 0.055] : [0.1, 0.055, 0.04])[d]), c = round(lz / (big ? [0.4, 0.22, 0.15] : [0.25, 0.13, 0.09])[d]);
-        for (let i = 1; i < a; i++) b.box(0.006, tt * 0.85, lz - 0.02, Object.assign({ at: [x0 + lx * i / a, y - tt * 0.43 - 0.001, zm] }, O)); for (let j = 1; j < c; j++) b.box(lx - 0.024, 0.008, 0.008, { at: [xm, y - 0.006, z0 + lz * j / c], mat: 'mark', bev: 0 });
-      }
-    };
-    const edge = (x, y, len) => { if (p.stripes) b.box(0.036, 0.012, len, { at: [x + 0.017, y - 0.003, 0], mat: 'stripe', bev: 0.002 }); };
-    /* C-shaped channel along the lines of a side board, its flanges pointing outwards (s). */
-    const flange = (P, up, z) => b.extrude(P.map(v => [v[0], v[1] - (up ? web : 0)]).concat(P.slice().reverse().map(v => [v[0], v[1] + (up ? 0 : web)])), fl, { at: [0, 0, z], mat: 'beam', bev: 0.002, tint: 0.4, smooth: 25 });
-
-    for (const f of L.flights) on(b, f, () => {
-      if (channel) { const B = board(f, D, 0.03); for (const s of [1, -1]) {
-        b.extrude(B.P, web, { at: [0, 0, s * zw], mat: 'beam', bev: 0, tint: q.sym(0.4), smooth: 25 }); const z = s * (w / 2 - fl / 2); flange(B.up.slice().reverse(), true, z); if (B.low.length > 1) flange(B.low, false, z);
-        if (d) for (let k = 1; k <= f.n; k++) for (const u of [0.3, 0.7]) b.stud(0.009, [(k - 1 + u) * t, k * r - tt - 0.02, s * (zw + web / 2)], s > 0 ? 'z' : '-z', { mat: 'bolt' });
-        if (!f.hang) { b.box(0.16, 0.012, fl + 0.06, { at: [0.08, 0.006, s * (w / 2 - fl / 2 - 0.03)], mat: 'beam', bev: 0.002, tint: -0.4 }); b.stud(0.011, [0.12, 0.012, s * (w / 2 - fl - 0.028)], 'y', { mat: 'bolt' }); }
-      } } else if (p.side === 'plate') for (const s of w > 2 ? [1, 0, -1] : [1, -1]) b.extrude(stepped(f, tt, 0.006, tt + 0.13), 0.016, { at: [0, 0, s * (w / 2 - 0.05)], mat: 'beam', bev: 0.002, tint: q.sym(0.4), smooth: 25 });
-      else for (const z of w > 2 ? [-w * 0.27, w * 0.27] : [0]) {
-        const lo = tt + 0.02, h = 0.17, P = under(f, lo + h), x0 = f.hang ? 0 : 0.03, y0 = f.hang ? -lo : max(0, x0 * r / t - lo), end = f.n * r - lo;
-        b.extrude((y0 > 0 && !f.hang ? [[x0, 0]] : []).concat(P, [[f.L, end]], y0 > 0 || f.hang ? [[x0, y0]] : [[max(x0, lo * t / r), 0]]).filter((v, i, l) => { const u = l[(i + 1) % l.length]; return hypot(v[0] - u[0], v[1] - u[1]) > 1e-3; }), 0.13, { at: [0, 0, z], mat: 'beam', bev: 0.01, tint: q.sym(0.4), smooth: 25 });
-        for (let k = 1; k <= f.n; k++) { const a = (k - 1) * t + 0.05, c = k * t - 0.01, ln = x => max(f.hang || k > 1 ? -9 : 0, x * r / t - lo - 0.01); b.extrude([[a, ln(a)], [c, ln(c)], [c, k * r - tt], [a, k * r - tt]], 0.05, { at: [0, 0, z], mat: 'beam', bev: 0.003, tint: 0.4 }); b.box(t - 0.05, 0.012, min(0.42, w * 0.5), { at: [(k - 0.5) * t, k * r - tt - 0.006, z], mat: 'beam', bev: 0.002, tint: 0.4 }); }
-      }
-      for (let k = 1; k <= f.n + (f.to ? 1 : 0); k++) {
-        const x = (k - 1) * t, y = k * r; if (p.risers) b.box(0.006, r - tt + 0.004, long, { at: [x + 0.003, y - tt - (r - tt) / 2 + 0.002, 0], mat: 'deck', bev: 0, tint: -0.5 });
-        if (k <= f.n) deck(x - 0.012, k < f.n || f.to ? x + t - (p.risers ? 0 : 0.008) : f.L, -long / 2, long / 2, y, false); edge(x - 0.013, y, long - 0.004);
-      }
-    });
+    const L = plan(p, 0.05), { r, w, land } = L, q = b.fork(1), { flight, deck, tt, D, channel, long } = metal(b, p, q, w);
+    L.flights.forEach(flight);
 
     if (land) {
       const { x0, x1, z0, z1, y } = land, zm = (z0 + z1) / 2, lz = z1 - z0, h = 0.16, top = y - tt, ym = top - h / 2, n = max(1, round(lz / 1.3)), m = max(1, round((x1 - x0) / 1.5)), O = o => Object.assign({ mat: 'beam', bev: 0.004, tint: q.sym(0.4) }, o);
@@ -236,6 +252,134 @@ prop({
       }
     }
     if (p.rail !== 'none') steelRail(b, L, p, p.rail, { kick: true }); stand(b);
+  }
+});
+
+/* ---------- catwalk ---------- */
+/* Outline of a catwalk seen from above, clockwise from the back left corner: [x, z, tag of the edge that starts here].
+ * Tags: w an outer edge that can stand against a wall, b another edge at the back, f one at the front, e0.. the ends.
+ * A and B are half the length and width of the main walkway, Z is how far side arms reach. */
+const OUTLINE = {
+  straight: (A, B) => [[-A, -B, 'w'], [A, -B, 'e1'], [A, B, 'f'], [-A, B, 'e0']],
+  corner: (A, B, Z) => [[-A, -B, 'w'], [A, -B, 'w'], [A, Z, 'e1'], [A - 2 * B, Z, 'f'], [A - 2 * B, B, 'f'], [-A, B, 'e0']],
+  tee: (A, B, Z) => [[-A, -B, 'w'], [A, -B, 'e1'], [A, B, 'f'], [B, B, 'f'], [B, Z, 'e2'], [-B, Z, 'f'], [-B, B, 'f'], [-A, B, 'e0']],
+  cross: (A, B, Z) => [[-A, -B, 'w'], [-B, -B, 'b'], [-B, -Z, 'e3'], [B, -Z, 'b'], [B, -B, 'w'], [A, -B, 'e1'], [A, B, 'f'], [B, B, 'f'], [B, Z, 'e2'], [-B, Z, 'f'], [-B, B, 'f'], [-A, B, 'e0']],
+  u: (A, B, Z) => [[-A, -B, 'w'], [A, -B, 'w'], [A, Z, 'e1'], [A - 2 * B, Z, 'f'], [A - 2 * B, B, 'f'], [2 * B - A, B, 'f'], [2 * B - A, Z, 'e0'], [-A, Z, 'w']]
+};
+const spur = p => p.plan === 'tee' || p.plan === 'cross', climbs = p => p.access === 'stairs', bent = p => p.legs === 'columns' || p.legs === 'mast' || p.legs === 'wall' && spur(p), grounded = p => p.access !== 'none' || bent(p);
+
+prop({
+  id: 'catwalk', name: 'Catwalk platform', cat: 'Stairs', style: { wonk: 0.1, wear: 0.2, grad: 0.35, edge: 0.4 },
+  params: [S('plan', 'Layout', { straight: 'Straight', corner: 'Corner', tee: 'T-junction', cross: 'Crossing', u: 'U-shape' }, 'straight'), R('l', 'Length', 1, 16, 0.1, 5, 'm'), R('w', 'Width', 0.6, 4, 0.05, 1.2, 'm'), when(R('arm', 'Side arm length', 0.4, 8, 0.1, 2, 'm'), turns), when(R('h', 'Deck height', 0.3, 8, 0.05, 2.4, 'm'), grounded),
+    S('tread', 'Deck', { grate: 'Grating', plate: 'Tread plate', wood: 'Boards' }, 'grate'),
+    S('rail', 'Railing', { pipe: 'Pipes', bars: 'Bars', cable: 'Cables', glass: 'Glass', none: 'None' }, 'pipe'), ...[S('sides', 'Railing sides', { both: 'Both', front: 'Front', back: 'Back' }, 'both'), R('rh', 'Railing height', 0.5, 1.3, 0.05, 1, 'm'), T('kick', 'Toe boards', true), T('closed', 'Railing across the ends', true)].map(x => when(x, p => p.rail !== 'none')),
+    S('legs', 'Supports', { columns: 'Columns', mast: 'Center columns', wall: 'Wall brackets', hang: 'Hanging rods', none: 'None' }, 'columns'), when(R('gap', 'Support spacing', 1, 6, 0.1, 2.4, 'm'), p => p.legs !== 'none'), when(S('brace', 'Bracing', { cross: 'Crossed', knee: 'Corner braces', none: 'None' }, 'cross'), p => p.legs === 'columns' || p.legs === 'wall' && spur(p)), when(R('rod', 'Rod length', 1.2, 6, 0.1, 2.4, 'm'), p => p.legs === 'hang'),
+    S('access', 'Way up', { stairs: 'Stairs', ladder: 'Ladder', none: 'None' }, 'stairs'), when(S('place', 'Way up at', { one: 'One end', two: 'Two ends', all: 'All ends' }, 'one'), p => p.access !== 'none'),
+    ...[R('sw', 'Stairs width', 0.6, 4, 0.05, 1.2, 'm'), R('rise', 'Step height', 0.1, 0.3, 0.005, 0.2, 'm'), R('t', 'Step depth', 0.2, 0.45, 0.01, 0.26, 'm'), T('risers', 'Closed risers', false)].map(x => when(x, climbs)), when(T('cage', 'Safety cage', true), p => p.access === 'ladder' && p.h > 2.6), T('stripes', 'Warning stripes', true)],
+  colors: { deck: ['Deck and steps', '#8b979d', 0.45, 0.7], mark: ['Deck pattern', '#b9c3c7', 0.4, 0.7], beam: ['Frame', '#3f5a66', 0.5, 0.5], leg: ['Supports', '#4d5a61', 0.55, 0.5], rail: ['Railing and ladder', '#d1a02f', 0.45, 0.3], stripe: ['Stripes and step edges', '#f0b62f', 0.6], dark: ['Stripe base', '#2a2d30', 0.7], glass: ['Glass', '#a9cbd2', 0.12, 0.1], wood: ['Boards', '#b98550', 0.9], woodDark: ['Grain', '#54331a', 0.95], bolt: ['Bolts', '#d5dadd', 0.35, 0.8] },
+  looks: { legs: { wall: { params: { sides: 'front' } } } },
+  make(b, p) {
+    const { w, plan: form } = p, B = w / 2, A = max(p.l, form === 'u' ? 2 * w + 0.3 : form === 'corner' ? w + 0.3 : spur(p) ? w + 0.6 : 0) / 2, Z = B + p.arm, h = grounded(p) ? p.h : 3, e = 0.05, q = b.fork(1);
+    const sw = w - p.sw < 0.4 ? w : p.sw, { flight, deck, tt } = metal(b, Object.assign({}, p, { side: 'channel' }), q, sw), fh = 0.16, yf = h - tt, yb = yf - fh; // the frame lies between yb and yf
+    const arms = { straight: [], corner: [[A - B, 1]], tee: [[0, 1]], cross: [[0, 1], [0, -1]], u: [[B - A, 1], [A - B, 1]] }[form]; // middle in x, direction in z
+    const steel = (o, k) => Object.assign({ mat: 'beam', bev: 0.004, tint: q.sym(k || 0.4) }, o);
+
+    /* Edges with their direction d, inward normal n and middle m. An end has a way up, a railing, or is open. */
+    const P = OUTLINE[form](A, B, Z), E = P.map((a, i) => {
+      const c = P[(i + 1) % P.length], len = hypot(c[0] - a[0], c[1] - a[1]), d = [(c[0] - a[0]) / len, (c[1] - a[1]) / len], tag = a[2], end = tag[0] === 'e', way = end && p.access !== 'none' && +tag[1] < { one: 1, two: 2, all: 9 }[p.place];
+      return { len, d, n: [-d[1], d[0]], m: [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2], tag, end, way, open: end && !way && !(p.closed && p.rail !== 'none') };
+    });
+    /* The outline moved inward by f(edge). */
+    const ring = f => P.map((a, i) => { const u = E[(i + P.length - 1) % P.length], v = E[i]; return [0, 1].map(k => a[k] + u.n[k] * f(u) + v.n[k] * f(v)); });
+    /* Space of an edge: x runs along it, z points inward, y = 0 is the ground. */
+    const along = (g, fn) => b.group([g.m[0], 0, g.m[1]], [0, atan2(-g.d[1], g.d[0]) / RAD, 0], fn);
+    /* Runs fn in the space of an arm, where x runs outward from the middle of the main walkway. */
+    const out = (a, fn) => b.group([a[0], 0, 0], [0, -a[1] * 90, 0], fn);
+
+    // Deck panels, with a joist under every joint
+    const panels = (x0, x1) => { const c = max(1, round(x1 - x0)), s = (x1 - x0) / c; for (let i = 0; i < c; i++) { deck(x0 + s * i + (i ? 0.002 : 0), x0 + s * (i + 1) - (i < c - 1 ? 0.002 : 0), -B, B, h, true); if (i) b.box(0.05, 0.1, w - 0.13, steel({ at: [x0 + s * i, yf - 0.05, 0] })); } };
+    panels(-A, A); for (const a of arms) out(a, () => { panels(B, Z); b.box(0.05, 0.12, w - 0.1, steel({ at: [B, yf - 0.06, 0] })); });
+
+    // Frame of channels round the deck, their flanges pointing outwards
+    const lip = 0.012, r0 = ring(() => 0.004), r1 = ring(() => 0.054), r2 = ring(() => 0.066);
+    E.forEach((g, i) => {
+      const j = (i + 1) % P.length, k = q.sym(0.4), slab = (u, v, y, tall, o) => b.extrude([u[i], u[j], v[j], v[i]], tall, Object.assign({ at: [0, y, 0], rot: [90, 0, 0], mat: 'beam', bev: 0, tint: k }, o));
+      slab(r1, r2, (yf + yb) / 2, fh - lip * 2, { tint: k - 0.3 }); for (const y of [yf - lip / 2, yb + lip / 2]) slab(r0, r2, y, lip);
+      if (!g.end && b.detail) along(g, () => { const c = max(1, round(g.len / 0.9)); for (let u = 0; u < c; u++) { const x = g.len * ((u + 0.5) / c - 0.5); b.box(0.008, fh - lip * 2, 0.046, { at: [x, (yf + yb) / 2, 0.031], mat: 'beam', bev: 0, tint: k }); for (const s of [-1, 1]) for (const v of [-1, 1]) b.stud(0.009, [x + s * 0.05, (yf + yb) / 2 + v * 0.035, 0.054], '-z', { mat: 'bolt' }); } });
+    });
+
+    // Railings and ways up
+    const Rl = rails(e), V = ring(g => g.open ? 0.024 : e), N = max(2, round(h / p.rise)), r = h / N, L = (N - 1) * p.t, reach = B - e, lad = reach - 0.26 < 0.1 ? reach : 0.26;
+    E.forEach((g, i) => {
+      const a = V[i], c = V[(i + 1) % P.length], fenced = p.rail !== 'none', to = x => [0, 1].map(k => g.m[k] + g.n[k] * e + g.d[k] * x);
+      if (!g.end) { if (fenced && (p.sides === 'both' || p.sides === 'front' === (g.tag === 'f'))) Rl.flat(a, c, h); return; }
+      if (g.way) {
+        const gate = climbs(p) ? sw / 2 - e : lad; if (fenced && reach - gate > 0.05) { Rl.flat(a, to(-gate), h); Rl.flat(to(gate), c, h); }
+        if (climbs(p)) { const f = { n: N - 1, y0: 0, at: [g.m[0] - g.n[0] * L, 0, g.m[1] - g.n[1] * L], rot: atan2(-g.n[1], g.n[0]) / RAD, to: true, r, t: p.t, w: sw, L }; flight(f); if (fenced) for (const s of [1, -1]) Rl.climb(f, s * gate); }
+        else along(g, () => ladder(lad));
+      } else if (!g.open) Rl.flat(a, c, h);
+      if (p.stripes && (g.open || g.way && !climbs(p))) along(g, () => { b.box(w - 0.01, 0.01, 0.1, { at: [0, h + 0.001, 0.055], mat: 'dark', bev: 0 }); b.group([0, h + 0.0075, 0.055], [-90, 0, 0], () => PS.stripes(b, w - 0.02, 0.092, max(3, round(w / 0.17)), { mat: 'stripe' })); });
+    });
+    if (p.rail !== 'none') steelRail(b, Rl, p, p.rail, { kick: p.kick });
+
+    /* Ladder in front of an end. Its side rails run over the edge and come down on the deck, x apart from the middle. */
+    function ladder(x) {
+      const z = -0.17, top = h + (p.rail === 'none' ? 1 : p.rh), sd = b.seg(8, 5), rr = 0.021, O = { mat: 'rail' }, c = 0.09, m = [2, 4, 6][b.detail], arc = (z0, y0, a0) => Array.from({ length: m + 1 }, (_, i) => { const a = (a0 - 90 * i / m) * RAD; return [y0 + sin(a) * c, z0 + cos(a) * c]; });
+      for (const s of [1, -1]) {
+        b.sweep([[0, z], ...arc(z + c, top - rr - c, 180), ...arc(e - c, top - rr - c, 90), [h, e]].map(v => [s * x, v[0], v[1]]), rr, sd, O);
+        b.box(0.1, 0.012, 0.1, { at: [s * x, 0.006, z], mat: 'rail', bev: 0.002, tint: -0.5 }); b.box(0.09, 0.01, 0.09, { at: [s * x, h + 0.006, e], mat: 'rail', bev: 0.002, tint: -0.5 }); b.stud(0.01, [s * (x + 0.034), 0.012, z - 0.03], 'y', { mat: 'bolt' });
+        b.box(0.03, 0.05, 0.05 - z, { at: [s * x, yf - fh / 2, (z + 0.05) / 2], mat: 'rail', bev: 0.004, tint: -0.4 });
+      }
+      const k = max(1, round(h / 0.28)); for (let i = 1; i <= k; i++) b.cyl(0.014, x * 2, b.seg(6, 5), { at: [0, h * i / k, z], rot: [0, 0, 90], mat: 'rail', bev: 0, tint: q.sym(0.4) });
+      if (!p.cage || h <= 2.6) return;
+      const y0 = 2.2, y1 = top - 0.12, n = max(1, round((y1 - y0) / 0.75)), g = [6, 10, 14][b.detail], X = max(0.34, x + 0.05), at = a => [cos(a) * X, z - 0.04 - sin(a) * 0.62];
+      for (let i = 0; i <= n; i++) { const y = lerp(y0, y1, i / n), H = Array.from({ length: g + 1 }, (_, j) => at(Math.PI * j / g)); b.sweep([[x, z], ...H, [-x, z]].map(v => [v[0], y, v[1]]), 0.012, 4, O); }
+      for (let i = 0; i < 5; i++) { const v = at(Math.PI * (i + 0.5) / 5); b.cyl(0.01, y1 - y0 + 0.04, 4, { at: [v[0], (y0 + y1) / 2, v[1]], mat: 'rail', bev: 0 }); }
+    }
+
+    // Supports. Main walkway and arms get them at even distances, the arms from their outer end on.
+    const spots = (x0, x1) => { const s = x1 - x0, c = max(1, ceil(s / p.gap - 0.15)); return s < 0.5 ? [(x0 + x1) / 2] : Array.from({ length: c + 1 }, (_, i) => lerp(x0, x1, i / c)); }, inset = 0.16;
+    const rows = fn => { if (p.legs !== 'wall') { const X = spots(-A + inset, A - inset); X.forEach((x, i) => fn(x, i > 0, i < X.length - 1, (u, v) => [u, v])); } for (const a of arms) out(a, () => { const X = spots(B, Z - inset); (X.length > 1 ? X.slice(1) : [Z - inset]).forEach((x, i, l) => fn(x, true, i < l.length - 1, (u, v) => [a[0] - a[1] * v, a[1] * u])); }); };
+    const foot = (x, z, s) => { b.box(s, 0.016, s, { at: [x, 0.008, z], mat: 'leg', bev: 0.003, tint: -0.4 }); for (const i of [1, -1]) for (const j of [1, -1]) b.stud(0.011, [x + i * (s / 2 - 0.026), 0.016, z + j * (s / 2 - 0.026)], 'y', { mat: 'bolt' }); };
+    const leg = o => Object.assign({ mat: 'leg', bev: 0.008, tint: q.sym(0.4) }, o);
+    if ((p.legs === 'columns' || p.legs === 'wall' && spur(p)) && yb > 0.12) rows((x, lo, hi) => {
+      const cz = B - 0.06, top = yb - 0.08, arm = min(0.5, top * 0.35, w * 0.4), thin = k => ({ mat: 'leg', bev: 0.002, tint: k });
+      b.box(0.1, 0.08, w - 0.02, leg({ at: [x, yb - 0.04, 0] })); for (const s of [1, -1]) { b.box(0.09, top, 0.09, leg({ at: [x, top / 2, s * cz] })); foot(x, s * cz, 0.2); }
+      if (p.brace === 'none' || top < 0.6) return;
+      for (const s of [1, -1]) for (const i of [1, -1]) if (i > 0 ? hi : lo) bar(b, [x, yb - arm, s * cz], [x + i * arm, yb + 0.01, s * cz], 0.05, 0.05, leg({ bev: 0.005 }));
+      if (p.brace === 'knee') { for (const s of [1, -1]) bar(b, [x, top - arm, s * cz], [x, top + 0.01, s * (cz - arm)], 0.05, 0.05, leg({ bev: 0.005 })); return; }
+      const m = max(1, round(top / clamp(w * 1.4, 1.3, 2.6))); for (let i = 0; i < m; i++) {
+        const y0 = max(0.12, top * i / m + 0.04), y1 = top * (i + 1) / m - 0.05; bar(b, [x + 0.008, y0, -cz], [x + 0.008, y1, cz], 0.045, 0.012, thin(0.3)); bar(b, [x - 0.008, y1, -cz], [x - 0.008, y0, cz], 0.045, 0.012, thin(-0.3));
+        if (i) b.box(0.05, 0.05, 2 * cz - 0.08, leg({ at: [x, top * i / m, 0], bev: 0.005 }));
+      }
+    });
+    if (p.legs === 'mast' && yb > 0.12) rows(x => {
+      const k = 0.16, deep = min(0.32, yb * 0.5), z = B - 0.075; b.box(k, yb - 0.02, k, leg({ at: [x, yb / 2 - 0.01, 0] })); foot(x, 0, 0.38);
+      b.group([x, yb, 0], [0, 90, 0], () => b.extrude([[-k / 2, -deep], [k / 2, -deep], [z, -0.07], [z, 0], [-z, 0], [-z, -0.07]], 0.09, leg({ bev: 0.006 })));
+      if (yb > 0.5) for (const a of [0, 90, 180, 270]) b.group([x, 0.014, 0], [0, a, 0], () => b.extrude([[k / 2 - 0.005, 0], [k / 2 + 0.085, 0], [k / 2 + 0.085, 0.03], [k / 2 - 0.005, 0.17]], 0.012, { mat: 'leg', bev: 0, tint: -0.3 }));
+    });
+    if (p.legs === 'wall') E.forEach((g, i) => {
+      const tall = min(w * 0.8 + 0.15, 1.3, yb - 0.04); if (g.tag !== 'w' || tall < 0.25) return; const from = E[(i + P.length - 1) % P.length].tag === 'w' ? w + 0.12 : inset; // the corner belongs to the other wall
+      along(g, () => { for (const x of spots(from - g.len / 2, g.len / 2 - inset)) {
+        b.box(0.16, tall, 0.014, leg({ at: [x, yb - tall / 2, 0.007], bev: 0.003 })); b.box(0.06, 0.08, w - 0.03, leg({ at: [x, yb - 0.04, w / 2 + 0.005], bev: 0.006 })); bar(b, [x, yb - tall + 0.09, 0.03], [x, yb - 0.06, w * 0.82], 0.055, 0.05, leg({ bev: 0.005 }));
+        for (const s of [1, -1]) for (const y of [0.05, tall / 2, tall - 0.05]) b.stud(0.012, [x + s * 0.056, yb - y, 0.014], 'z', { mat: 'bolt' });
+      } });
+    });
+    if (p.legs === 'hang') {
+      const rects = [[-A, A, -B, B]].concat(arms.map(a => [a[0] - B, a[0] + B, min(a[1] * B, a[1] * Z), max(a[1] * B, a[1] * Z)])), y1 = h + max(p.rod, p.rail === 'none' ? 0 : p.rh + 0.2), yl = yf - 0.05;
+      rows((x, lo, hi, world) => { for (const s of [1, -1]) {
+        const z = s * (B + 0.035), [u, v] = world(x, z); if (rects.some(c => u > c[0] - 0.02 && u < c[1] + 0.02 && v > c[2] - 0.02 && v < c[3] + 0.02)) continue;
+        b.box(0.1, 0.014, 0.13, leg({ at: [x, yl, s * (B + 0.012)], bev: 0.003 })); b.box(0.012, 0.07, 0.1, leg({ at: [x + 0.03, yl - 0.04, s * (B - 0.002)], bev: 0 })); b.cyl(0.013, y1 - yl + 0.05, b.seg(8, 5), { at: [x, (y1 + yl - 0.05) / 2, z], mat: 'leg', bev: 0 });
+        b.cyl(0.024, 0.02, 6, { at: [x, yl - 0.018, z], mat: 'bolt', bev: 0 }); b.cyl(0.026, 0.18, 6, leg({ at: [x, lerp(h, y1, 0.72), z], bev: 0.005 })); b.box(0.16, 0.014, 0.16, leg({ at: [x, y1 - 0.007, z], bev: 0.003 })); for (const i of [1, -1]) for (const j of [1, -1]) b.stud(0.011, [x + i * 0.055, y1 - 0.014, z + j * 0.055], '-y', { mat: 'bolt' });
+      } });
+    }
+
+    // Nothing sticks out of an open end, so that copies line up. The pivot is the middle of the main walkway.
+    for (const g of E) if (g.open) for (const x of b.parts) {
+      let cut = false; for (const v of x.V) { const u = v[0] - g.m[0], c = v[2] - g.m[1], k = u * g.n[0] + c * g.n[1]; if (k < 0 && Math.abs(u * g.d[0] + c * g.d[1]) < B + 0.1) { v[0] -= k * g.n[0]; v[2] -= k * g.n[1]; cut = true; } }
+      if (cut) x.F = x.F.filter(f => PS.len(PS.newell(x.V, f.v)) > 1e-9); // edges that were pressed flat
+    }
+    b.foot = [0, 0]; PS.drop(b);
   }
 });
 

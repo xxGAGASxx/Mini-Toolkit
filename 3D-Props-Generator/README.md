@@ -21,6 +21,8 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/props-grounds.js` | Modular ground blocks, a surface on soil on rock, concrete or metal on bricks, or stone on soil, and the layered walls and paving they share |
 | `js/props-locations.js` | Places to walk through: the tunnel, whose bricks, plaster, plates and ribs are laid out flat and then put on its curved wall. It shares these pieces with the sewer (`PS.place`) |
 | `js/props-sewer.js` | The sewer: straight pieces, bends and junction chambers with a channel and walkways |
+| `js/props-stairs.js` | The stairs and the catwalk platform, which share their steps and railings |
+| `js/props-railway.js` | The railway: rails, sleepers and gravel laid along straight or curved lines, a switch and a crossing |
 | `js/vehicle-kit.js` | Pieces the Vehicles props are built from: body shell with wheel arches, windows and lettering that follow the body, wheels, lamps, truck frame (`PS.vehicle`) |
 | `js/export-glb.js` | glTF 2.0 binary writer |
 | `js/export-fbx.js` | FBX 7.4 binary writer |
@@ -71,6 +73,14 @@ Set Rib places to "Away from the ends" for ribs that keep their spacing from one
 Sewer pieces join in the same way when their shape, width, height, walls, ground, walkways, channel and water agree. Bends turn
 along their length; the openings of a chamber have the section of the other pieces. The base pivot is the middle of the path, or
 of the chamber. "Cut open" takes off one side, or the ceiling of a chamber; switch it off for pieces to walk through.
+
+Catwalk platforms join end to end when their width, deck height and railing agree. Switch off "Railing across the ends" to open
+the ends without a way up; nothing sticks out of an open end. The base pivot is the middle of the main walkway, so pieces snap
+to a grid.
+
+Railway pieces join end to end when their gauge, rails, sleepers and bed agree. The far end of a switch fits a straight piece with
+two tracks and the same track spacing. The base pivot is the middle of the main track. A switch or crossing that is too short for
+its tracks is built longer than the Length setting.
 
 A select can bring its own defaults, as the species of a tree does. List them in `looks`; settings the
 user has not touched follow the choice:
