@@ -1,5 +1,5 @@
 /* Walls: stone, house, concrete, sci-fi and scrap walls, iron, chain-link and woven fences,
- * guardrail, metal railing, gate, pillars. Straight pieces end exactly at their length, so copies line up side by side. */
+ * guardrail, metal railing, gate, pillars, steel column. Straight pieces end exactly at their length, so copies line up side by side. */
 (function () {
 'use strict';
 const PS = globalThis.PS, { R, T, S, prop, lerp, clamp } = PS;
@@ -512,6 +512,160 @@ prop({
       }
       b.foot = [0, 0];
     }
+  }
+});
+
+/* Steel column. Outlines are lists of [x, z] running from +z towards +x, as in the concrete pillar. The flanges of the H-beam
+ * face the sides, so its web shows from the front. Paint is cut into the faces; rust lies on top of them. */
+const STEEL = { h: 'H-beam', box: 'Square tube', round: 'Round pipe', cross: 'Cross', lattice: 'Lattice' };
+/* Cuts or rounds the corners of an outline: outer ones by r, inner ones by fill. Returns the points and which edges are cut corners. */
+const soften = (O, r, n, fill, fn) => {
+  const P = [], E = [], m = O.length; O.forEach((c, i) => {
+    const a = O[(i + m - 1) % m], z = O[(i + 1) % m], la = hypot(c[0] - a[0], c[1] - a[1]), lz = hypot(z[0] - c[0], z[1] - c[1]), u = [(c[0] - a[0]) / la, (c[1] - a[1]) / la], v = [(z[0] - c[0]) / lz, (z[1] - c[1]) / lz], outer = u[0] * v[1] - u[1] * v[0] < 0, q = min(outer ? r : fill, la * 0.45, lz * 0.45), k = outer ? n : fn;
+    if (q < 1e-4) { P.push(c); E.push(0); return; }
+    for (let j = 0; j <= k; j++) { const t = j / k, A = (1 - t) * (1 - t), C = t * t; P.push([0, 1].map(d => c[d] - u[d] * q * A + v[d] * q * C)); E.push(outer && k === 1 && !j ? 1 : 0); }
+  }); return { P, E };
+};
+/* Outline moved outwards by e. */
+const outset = (P, e) => P.map((c, i) => {
+  const a = P[(i + P.length - 1) % P.length], z = P[(i + 1) % P.length], N = [[a, c], [c, z]].map(([s, t]) => { const l = hypot(t[0] - s[0], t[1] - s[1]); return [(s[1] - t[1]) / l, (t[0] - s[0]) / l]; }), k = e / (1 + N[0][0] * N[1][0] + N[0][1] * N[1][1]);
+  return [c[0] + (N[0][0] + N[1][0]) * k, c[1] + (N[0][1] + N[1][1]) * k];
+});
+const beamH = (x, z, tf, tw) => [[x - tf, z], [x, z], [x, -z], [x - tf, -z], [x - tf, -tw], [tf - x, -tw], [tf - x, -z], [-x, -z], [-x, z], [tf - x, z], [tf - x, tw], [x - tf, tw]]; // half sizes, except the flange tf
+prop({
+  id: 'steelcolumn', name: 'Steel column', cat: 'Walls', style: { wonk: 0.1, wear: 0.2, grad: 0.35, edge: 0.4, tint: 0.4 },
+  params: [S('type', 'Type', STEEL, 'h'), R('h', 'Height', 1, 12, 0.1, 3, 'm'), R('w', 'Width', 0.1, 1.2, 0.02, 0.32, 'm'), when(R('d', 'Depth', 0.1, 1.2, 0.02, 0.32, 'm'), p => p.type !== 'round'), when(R('t', 'Steel thickness', 0.008, 0.08, 0.002, 0.026, 'm'), p => p.top === 'none' || p.type !== 'box' && p.type !== 'round'),
+    when(S('lace', 'Bracing', { zigzag: 'Zigzag', cross: 'Crossed', plates: 'Plates' }, 'zigzag'), p => p.type === 'lattice'), when(R('ribs', 'Stiffeners', 0, 8, 1, 2), p => p.type === 'h' || p.type === 'cross'), R('joints', 'Bolted joints', 0, 3, 1, 0),
+    S('base', 'Base', { none: 'None', plate: 'Bolted plate', concrete: 'Concrete footing' }, 'plate'), when(R('fh', 'Footing height', 0.05, 1, 0.05, 0.25, 'm'), p => p.base === 'concrete'), when(T('gussets', 'Base ribs', true), p => p.base !== 'none'),
+    S('top', 'Top', { none: 'Plain', plate: 'Plate', brackets: 'Brackets', beams: 'Beam ends' }, 'plate'), when(S('arms', 'Sides', { one: 'One', two: 'Two', four: 'Four' }, 'two'), p => p.top === 'brackets' || p.top === 'beams'), when(R('reach', 'Reach', 0.1, 1.5, 0.05, 0.3, 'm'), p => p.top === 'brackets' || p.top === 'beams'),
+    S('paint', 'Paint', { none: 'None', band: 'Band', stripes: 'Stripes' }, 'none'), R('rust', 'Rust', 0, 1, 0.05, 0.25), R('crash', 'Crash damage', 0, 1, 0.05, 0)],
+  looks: { type: { lattice: { params: { w: 0.5, d: 0.5 } } } },
+  colors: { steel: ['Steel', '#7f9ca6', 0.5, 0.3], plate: ['Plates and ribs', '#6b8893', 0.5, 0.3], metal: ['Bolts', '#c3cacd', 0.35, 0.8], dark: ['Inside', '#2b3338', 0.9], rust: ['Rust', '#8f5231', 0.95], rustDark: ['Deep rust', '#5f3522', 1], paint: ['Paint', '#efb32c', 0.6], paint2: ['Second paint', '#34373a', 0.7], stone: ['Concrete', '#b5b1a6', 0.95], stoneDark: ['Cracks', '#77736a', 1] },
+  make(b, p) {
+    const { h, type } = p, k = b.detail, q = b.fork(1), sd = q.int(1, 9999), pipe = type === 'round', laced = type === 'lattice', hw = p.w / 2, hd = pipe ? hw : p.d / 2, hm = min(hw, hd), t = min(p.t, hm * 0.4), tw = type === 'h' ? t * 0.36 : t / 2; // tw: half the web
+    const tp = clamp(hm * 0.13, 0.012, 0.045), mg = clamp(hm * 0.75, 0.05, 0.2), br = clamp(hm * 0.075, 0.007, 0.022), fh = p.base === 'concrete' ? min(p.fh, h * 0.4) : 0, y0 = p.base === 'none' ? 0 : fh + tp, y1 = p.top === 'none' ? h : h - tp, H = y1 - y0, lt = t * 0.6; // lt: lacing bars
+    const armed = p.top === 'brackets' || p.top === 'beams', ad = armed ? min(clamp(p.top === 'beams' ? p.w * 0.95 : p.reach * 0.9, 0.1, 0.7), H * 0.35) : 0; // how far down the arms reach
+    const four = fn => { for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, i * 90, 0], () => fn(i % 2 ? hd : hw, i % 2 ? hw : hd, i)); }; // each side in turn, facing +z: half its width, distance from the middle
+    /* Where something that meets the column from the side starts: along x, or along z. */
+    const face = z => type === 'h' && z ? tw - 0.001 : pipe ? hw * 0.965 : (z ? hd : hw) + (laced ? lt : 0) - 0.001;
+
+    // Shaft
+    const cut = k ? b.bev(min(0.006, t * 0.25)) : 0, loops = [], from = b.parts.length;
+    const shaft = (o, inner) => {
+      const { P, E } = o, n = P.length, at = (O, y) => O.map(v => [v[0], y, v[1]]), V = at(P, y0).concat(at(P, y1)), F = [{ v: P.map((_, j) => n - 1 - j) }], band = (i, s, e) => { for (let j = 0; j < n; j++) { const J = (j + 1) % n; F.push({ v: [i * n + j, i * n + J, (i + 1) * n + J, (i + 1) * n + j], s, e: e ? e[j] : 0 }); } };
+      band(0, 'steel', E); if (inner) { V.push(...at(inner, y1), ...at(inner, y0 + 0.01)); band(1, 'steel'); band(2, 'dark'); }
+      const m = V.length - n; F.push({ v: P.map((_, j) => m + j), s: inner ? 'dark' : 'steel' }); b.push(V, F, { mat: 'steel', smooth: pipe ? 40 : 32, convex: !inner && (pipe || type === 'box') }); loops.push(P);
+    };
+    if (type === 'h') shaft(soften(beamH(hw, hd, t, tw), cut, 1, k ? t * 0.6 : 0, [1, 1, 3][k]));
+    else if (type === 'cross') shaft(soften([[tw, hd], [tw, tw], [hw, tw], [hw, -tw], [tw, -tw], [tw, -hd], [-tw, -hd], [-tw, -tw], [-hw, -tw], [-hw, tw], [-tw, tw], [-tw, hd]], cut, 1, k ? t * 0.5 : 0, [1, 1, 3][k]));
+    else if (type === 'box') { const r = hm * 0.2, m = [1, 3, 5][k], sq = (x, z) => [[x, z], [x, -z], [-x, -z], [-x, z]]; shaft(soften(sq(hw, hd), r, m), p.top === 'none' && soften(sq(hw - t, hd - t), max(0.002, r - t), m).P); }
+    else if (pipe) { const n = b.seg(20, 12), C = r => PS.circle(r, n).map(v => [v[1], v[0]]); shaft({ P: C(hw), E: C(hw).map(() => 0) }, p.top === 'none' && C(hw - t)); }
+    else { const a = clamp(hm * 0.42, t * 2, hm * 0.8), L = [[hw, hd], [hw, hd - a], [hw - t, hd - a], [hw - t, hd - t], [hw - a, hd - t], [hw - a, hd]]; for (const [x, z] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) { const O = L.map(v => [v[0] * x, v[1] * z]); shaft(soften(x * z < 0 ? O.reverse() : O, cut, 1, 0, 1)); } }
+
+    // Joints: straps on the H-beam and the lattice, bolted collars on the others
+    const jh = clamp(hm * 1.5, 0.12, 0.5), joints = Array.from({ length: p.joints }, (_, i) => lerp(y0, y1, (i + 1) / (p.joints + 1))), st = clamp(t * 0.7, 0.008, 0.03), collar = jh * 0.5, half = type === 'h' || laced ? jh / 2 : tp + br;
+    const strap = (W, y, hh, z, c, s) => { b.box(W, hh, st, { at: [0, y, z + st / 2], mat: 'plate', bev: 0.003 }); if (s) for (const u of [-1, 1]) for (let i = 0; i < c; i++) b.stud(br, [u * s, y + hh * (0.5 - (i + 0.5) / c), z + st], 'z'); };
+    const lace = laced ? clamp(hm * 0.42, t * 2, hm * 0.8) : 0;
+    for (const y of joints) {
+      if (type === 'h') { for (const s of [90, -90]) b.group([0, 0, 0], [0, s, 0], () => strap(hd * 1.7, y, jh, hw, 4, hd * 0.52)); for (const s of [0, 180]) b.group([0, 0, 0], [0, s, 0], () => strap((hw - t) * 1.35, y, jh * 0.8, tw, 3, (hw - t) * 0.42)); }
+      else if (!laced) for (const s of [1, -1]) {
+        const e = collar * 0.42, o = { at: [0, y + s * (tp / 2 + 0.0015), 0], mat: 'plate', bev: 0.003 }; if (pipe) b.cyl(hw + e, tp, b.seg(20, 12), o); else b.box(p.w + e * 2, tp, p.d + e * 2, o);
+        const m = pipe ? 8 : 0, B = pipe ? Array.from({ length: m }, (_, i) => [sin(PI * 2 * i / m) * (hw + e * 0.5), cos(PI * 2 * i / m) * (hw + e * 0.5)]) : [-1, 0, 1].flatMap(x => [-1, 0, 1].filter(z => x || z).filter(z => type !== 'cross' || x && z).map(z => [x * (hw + e * 0.5), z * (hd + e * 0.5)]));
+        for (const v of B) b.stud(min(br, e * 0.3), [v[0], y + s * (tp + 0.0015), v[1]], s > 0 ? 'y' : '-y', { seg: 6 });
+      }
+    }
+
+    // Lattice: plates at the ends and joints, bars between them
+    if (laced) four((W, D) => {
+      const e = min(W * 1.1, H * 0.14), te = max(e, ad), s = W - lace / 2, S0 = [[y0, y0 + e], ...joints.map(y => [y - jh / 2, y + jh / 2]), [y1 - te, y1]];
+      for (const [a, c] of S0) { b.box(W * 2, c - a, lt, { at: [0, (a + c) / 2, D + lt / 2], mat: 'plate', bev: 0.003 }); for (const u of [-1, 1]) for (const v of [0.22, 0.78]) b.stud(br * 0.85, [u * s, lerp(a, c, v), D + lt], 'z'); }
+      for (let i = 1; i < S0.length; i++) {
+        const a = S0[i - 1][1], c = S0[i][0], L = c - a, n = clamp(round(L / (s * (p.lace === 'plates' ? 2.6 : 2))), 1, round(24 / (S0.length - 1))), dy = L / n, bw = clamp(W * 0.17, t * 1.2, lace * 0.85), mm = bw * 0.55; if (L < 0.06) continue;
+        if (p.lace === 'plates') { for (let j = 1; j < n; j++) { const y = a + dy * j, hh = min(dy * 0.4, W * 0.45); b.box(W * 2, hh, lt, { at: [0, y, D + lt / 2], mat: 'plate', bev: 0.003 }); for (const u of [-1, 1]) for (const v of [-0.27, 0.27]) b.stud(br * 0.85, [u * s, y + hh * v, D + lt], 'z'); } continue; }
+        for (let j = 0; j < n; j++) for (const back of p.lace === 'cross' ? [0, 1] : [0]) {
+          const g = (j + back) % 2 ? -1 : 1, ya = a + dy * j + mm, yb = a + dy * (j + 1) - mm, z = back ? D - t - lt / 2 : D + lt / 2; b.box(hypot(s * 2, yb - ya) + bw * 0.8, bw, lt, { at: [0, (ya + yb) / 2, z], rot: [0, 0, g * Math.atan2(yb - ya, s * 2) / PS.RAD], mat: 'steel', bev: 0.002, tint: q.sym(0.4) });
+          for (const [x, y] of [[-g * s, ya], [g * s, yb]]) b.stud(br * 0.8, [x, y, back ? D : D + lt], 'z');
+        }
+      }
+    });
+
+    // Stiffeners between the flanges, moved off the joints
+    if (type === 'h' || type === 'cross') for (let i = 0; i < p.ribs; i++) {
+      let y = lerp(y0, y1 - ad, (i + 1) / (p.ribs + 1)); for (const j of joints) if (abs(y - j) < half + st) y = j + (y < j ? -1 : 1) * (half + st * 1.5); const o = { mat: 'plate', bev: 0.002 };
+      if (type === 'h') for (const s of [1, -1]) b.box(p.w - t * 2 + 0.002, st, hd - tw - t * 0.3, { ...o, at: [0, y, s * (tw - 0.001 + (hd - tw - t * 0.3) / 2)] });
+      else for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const a = tw - 0.001, X = hw * 0.9 - a, Z = hd * 0.9 - a; b.push([[a, 0, a], [a + X, 0, a], [a + X, 0, a + Z * 0.3], [a + X * 0.3, 0, a + Z], [a, 0, a + Z]].flatMap(v => [[v[0], -st / 2, v[2]], [v[0], st / 2, v[2]]]), [[0, 2, 4, 6, 8], [9, 7, 5, 3, 1], [1, 3, 2, 0], [3, 5, 4, 2], [5, 7, 6, 4], [7, 9, 8, 6], [9, 1, 0, 8]].map(v => ({ v })), { mat: 'plate', at: [0, y, 0], scale: [x, 1, z], convex: true, smooth: 20 }); }
+    }
+
+    // Paint
+    const s6 = min(0.2, H * 0.1), bands = p.paint === 'band' ? [[y0 + H * 0.3, y0 + H * 0.3 + min(0.4, H * 0.15), 'paint']] : p.paint === 'stripes' ? Array.from({ length: 6 }, (_, i) => [y0 + s6 * i, y0 + s6 * (i + 1), i % 2 ? 'paint2' : 'paint']) : [];
+    for (const x of bands.length ? b.parts.slice(from) : []) {
+      if (x.mat === 'metal') continue; for (const y of new Set(bands.flatMap(v => [v[0], v[1]]))) PS.slice(x, 1, y);
+      for (const f of x.F) { const y = f.v.reduce((a, i) => a + x.V[i][1], 0) / f.v.length, c = bands.find(v => y > v[0] && y < v[1]); if (c && f.s !== 'dark') f.s = c[2]; }
+    }
+
+    // Rust creeps up from the foot and down from the top, and spreads in patches that wrap round the corners
+    if (p.rust) for (const [li, O] of loops.entries()) {
+      const A = outset(O, 0.0016), B = outset(O, 0.003), around = O.reduce((s, v, i) => s + hypot(O[(i + 1) % O.length][0] - v[0], O[(i + 1) % O.length][1] - v[1]), 0), cell = [0.09, 0.045, 0.028][k] * clamp(around / 1.4, 0.5, 2.5), C = [], D = [];
+      O.forEach((v, i) => { const J = (i + 1) % O.length, n = max(1, round(hypot(O[J][0] - v[0], O[J][1] - v[1]) / cell)); for (let j = 0; j < n; j++) for (const [X, Y] of [[A, C], [B, D]]) Y.push([lerp(X[i][0], X[J][0], j / n), lerp(X[i][1], X[J][1], j / n)]); });
+      const n = C.length, U = [0], bends = []; O.forEach((v, i) => { const w = O[(i + 1) % O.length], L = hypot(w[0] - v[0], w[1] - v[1]), m = max(1, round(L / cell)); bends.push(U[U.length - 1]); for (let j = 0; j < m; j++) U.push(U[U.length - 1] + L / m); }); // bends: where the corners are
+      const film = (Q, lo, hi, mat) => { // skin over a run of points, between two heights
+        const V = [], F = [], I = Q.map((v, i) => { const a = V.length; V.push([v[0], lo[i], v[1]]); if (hi[i] - lo[i] < 1e-4) return [a, a]; V.push([v[0], hi[i], v[1]]); return [a, a + 1]; });
+        for (let i = 0; i < Q.length - 1; i++) { const v = [I[i][0], I[i + 1][0], I[i + 1][1], I[i][1]].filter((x, j, l) => l.indexOf(x) === j); if (v.length > 2) F.push({ v }); } if (F.length) b.push(V, F, { mat, over: true, smooth: 40 });
+      };
+      const on = (Q, u) => { u = (u + around) % around; let j = 0; while (j < n - 1 && U[j + 1] <= u) j++; const f = (u - U[j]) / (U[j + 1] - U[j]), v = Q[j], w = Q[(j + 1) % n]; return [lerp(v[0], w[0], f), lerp(v[1], w[1], f)]; };
+      const all = Array.from({ length: n + 1 }, (_, j) => j), ringC = [...C, C[0]], ringD = [...D, D[0]], creep = min(H * 0.3, 0.06 + p.rust * 0.32), tall = (s, g) => { const l = all.map((_, j) => { const v = C[j % n]; return creep * g * clamp(0.45 + PS.noise(v[0] * 9, s, v[1] * 9, sd) * 0.5 + q.sym(0.22), 0.06, 1); }); l[n] = l[0]; return l; };
+      const foot = tall(1, 1), head = tall(5, 0.6); film(ringC, all.map(() => y0 + 0.001), foot.map(v => y0 + v), 'rust'); film(ringD, all.map(() => y0 + 0.001), foot.map(v => y0 + v * 0.4), 'rustDark'); if (p.rust > 0.15) film(ringC, head.map(v => y1 - v), all.map(() => y1 - 0.001), 'rust');
+      const spots = [], m = round(p.rust * clamp(around * H * 5, 5, 34) * [0.6, 1, 1.2][k] / (laced ? 2 : 1)); for (let i = 0; i < m; i++) {
+        const r = min(H * 0.1, around * 0.16, q.range(0.02, 0.085) * (0.7 + p.rust * 0.8) * clamp(hm / 0.16, 0.7, 2)), ry = r * q.range(0.8, 1.7), low = y0 + creep + ry, high = y1 - creep * 0.6 - ry; if (low > high) continue;
+        const u = q.range(0, around), y = q.range(low, high); if (spots.some(([a, Y, R, S]) => abs(Y - y) < S + ry + 0.01 && min(abs(a - u), around - abs(a - u)) < R + r + 0.01)) continue; spots.push([u, y, r, ry]);
+        const patch = (Q, k1, m, mat) => { // ragged blob; it also gets a column at each corner it wraps round
+          const R = r * k1, T = Array.from({ length: m + 1 }, (_, j) => j && j < m ? (j + q.sym(0.25)) / m * 2 - 1 : j ? 1 : -1); for (const c of bends) for (const o of [-around, 0, around]) { const x = (c + o - u) / R; if (abs(x) > 0.96) continue; for (let j = T.length - 1; j >= 0; j--) if (abs(T[j]) < 1 && abs(T[j] - x) < 0.04) T.splice(j, 1); T.push(x); } T.sort((a, c) => a - c);
+          const half = () => T.map(x => abs(x) === 1 ? 0 : sqrt(1 - x * x) * ry * k1 * q.range(0.6, 1)), dn = half(), up = half(); film(T.map(x => on(Q, u + x * R)), dn.map(v => y - v), up.map(v => y + v), mat);
+        };
+        patch(C, 1, [4, 7, 10][k], 'rust'); if (k && r > 0.03) patch(D, 0.55, [4, 5, 7][k], 'rustDark');
+      }
+    }
+
+    // Crash: the shaft folds at one height. Bolts and other flat parts move as one piece.
+    if (p.crash) {
+      const lo = y0 + H * 0.06, hi = y1 - ad - H * 0.06, yc = lerp(lo, hi, q.range(0.32, 0.55)), a = q.sym(0.6) + (q.chance(0.5) ? 0 : PI), amp = p.crash * min(H * 0.13, hm * 3), cuts = [6, 12, 20][k], Y = Array.from({ length: cuts + 1 }, (_, i) => i < cuts / 2 ? lerp(lo, yc, i / (cuts / 2)) : lerp(yc, hi, i / (cuts / 2) - 1));
+      const bump = y => { const u = clamp(y < yc ? (yc - y) / (yc - lo) : (y - yc) / (hi - yc), 0, 1); return (1 - sqrt(u * u + 0.02 * (1 - u))) / (1 - sqrt(0.02)) * (1 - u * 0.35); }, G = Y.map(bump), e = y => { if (y <= lo || y >= hi) return 0; let i = 0; while (Y[i + 1] < y) i++; return lerp(G[i], G[i + 1], (y - Y[i]) / (Y[i + 1] - Y[i])); };
+      const parts = b.parts.slice(from); if (b.cull) PS.cullHidden(parts); // while the parts are still convex
+      for (const x of parts) {
+        const ys = x.V.map(v => v[1]), c0 = min(...ys), c1 = max(...ys), whole = !x.over && c1 - c0 < 0.06; if (!whole) for (const y of Y) PS.slice(x, 1, y);
+        x.convex = false; for (const v of x.V) { const g = e(whole ? (c0 + c1) / 2 : v[1]) * amp; v[0] += sin(a) * g; v[2] += cos(a) * g; }
+      }
+    }
+
+    // Base
+    const gusset = (s0, s1, hh, x, y, up) => b.extrude(up ? [[s0, 0], [s1, 0], [s1, hh * 0.12], [s0 + (s1 - s0) * 0.2, hh], [s0, hh]] : [[s0, 0], [s0, -hh], [s0 + (s1 - s0) * 0.15, -hh], [s1, -hh * 0.14], [s1, 0]], st, { at: [0, y, x], mat: 'plate', bev: 0.002, smooth: 20 }); // in the x-y plane, x outwards
+    const spread = (W, own) => own && W > 0.25 ? [-W * 0.5, W * 0.5] : [0], wide = type === 'box' || laced;
+    if (p.base !== 'none') {
+      const X = hw + mg, Z = hd + mg; b.box(X * 2, tp, Z * 2, { at: [0, fh + tp / 2, 0], mat: 'plate', bev: 0.004 });
+      if (fh) {
+        const e = mg * 0.7, top = [0.94, 0.94]; b.box((X + e) * 2, fh, (Z + e) * 2, { at: [0, fh / 2, 0], mat: 'stone', bev: 0.016, top });
+        if (k && fh > 0.12) four((W, D) => { const f = b.fork(); for (let i = 0; i < 1 + round(b.wear * 2); i++) { const L = fh * f.range(0.35, 0.65), g = 0.005, lean = -Math.atan2((D + mg + e) * 0.06, fh) / PS.RAD; b.group([f.sym(W * 0.8), fh * 0.5, (D + mg + e) * 0.97], [lean, 0, 0], () => b.crack([[0, -L / 2], [g * 2, -L * 0.1], [g * 0.6, L * 0.12], [0, L / 2], [-g, L * 0.1], [g * 0.6, -L * 0.08]], { at: [0, 0, 0.0014], rot: [0, 0, f.sym(30)], mat: 'stoneDark' })); } });
+      }
+      for (const x of [-1, 1]) for (const z of [-1, 1]) b.group([x * (X - mg * 0.45), y0, z * (Z - mg * 0.45)], [0, q.range(0, 60), 0], () => { const r = clamp(mg * 0.15, 0.008, 0.024); if (k) b.cyl(r * 2.1, r * 0.4, b.seg(10, 6), { at: [0, r * 0.2, 0], mat: 'metal', bev: 0 }); b.cyl(r * 1.6, r * 1.5, 6, { at: [0, r * 1.05, 0], mat: 'metal', bev: r * 0.2 }); if (k) b.cyl(r * 0.85, r * 1.6, b.seg(8, 6), { at: [0, r * 2.4, 0], mat: 'metal', bev: r * 0.2 }); });
+      if (p.gussets) for (let i = 0; i < 4; i++) b.group([0, 0, 0], [0, i * 90, 0], () => { const z = i % 2; for (const x of spread(z ? hw : hd, wide)) gusset(face(z), (z ? hd : hw) + mg * 0.92, min(mg * 2.2, H * 0.25), x, y0 - 0.001, true); });
+    }
+
+    // Top
+    if (p.top !== 'none') {
+      const m = armed ? 0.012 : clamp(hm * 0.3, 0.02, 0.08); b.box((hw + m + (laced ? lt : 0)) * 2, tp, (hd + m + (laced ? lt : 0)) * 2, { at: [0, h - tp / 2, 0], mat: 'plate', bev: 0.004 });
+      if (!armed) for (const x of [-1, 1]) for (const z of [-1, 1]) b.stud(br, [x * hw * 0.72, h, z * hd * 0.72], 'y', { seg: 6 });
+      if (armed) for (const i of { one: [0], two: [0, 2], four: [0, 1, 2, 3] }[p.arms]) b.group([0, 0, 0], [0, i * 90, 0], () => {
+        const z = i % 2, s0 = face(z), out = z ? hd : hw, tip = out + p.reach, room = type === 'h' && z ? (hw - t) * 0.86 : (z ? hw : hd) * 0.8; // half the width an arm may have
+        if (p.top === 'brackets') {
+          const a = out + m + (laced ? lt : 0) - 0.001; if (tip > a) b.box(tip - a, tp, room * 2, { at: [(a + tip) / 2, h - tp / 2, 0], mat: 'plate', bev: 0.004 });
+          for (const x of spread(z ? hw : hd, wide)) gusset(s0, tip - 0.01, ad, x, y1 + 0.001, false); for (const x of [-1, 1]) b.stud(br, [lerp(a, tip, 0.6), h, x * room * 0.55], 'y', { seg: 6 });
+        } else {
+          const bw = min(room, ad * 0.42), f = min(t * 0.8, ad * 0.14), O = beamH(ad / 2, bw * 0.82, f, f * 0.36).map(v => [v[1], v[0]]); b.extrude(O, tip - s0, { at: [(s0 + tip) / 2, y1 - ad / 2, 0], rot: [0, 90, 0], mat: 'steel', bev: 0, smooth: 20 });
+          b.box(st, ad - 0.004, bw * 2, { at: [s0 + st / 2, y1 - ad / 2, 0], mat: 'plate', bev: 0.002 }); for (const x of [-1, 1]) for (const v of [0.26, 0.5, 0.74]) b.stud(min(br, bw * 0.16), [s0 + st, y1 - ad * v, x * bw * 0.52], 'x', { seg: 6 });
+        }
+      });
+    }
+    b.foot = [0, 0];
   }
 });
 })();
