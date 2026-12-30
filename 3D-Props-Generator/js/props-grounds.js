@@ -1,4 +1,5 @@
-/* Grounds: modular blocks of ground cut open at the sides, with a surface (grass, concrete or bricks) on soil on rock.
+/* Grounds: modular blocks of ground cut open at the sides, with a surface (grass, concrete or bricks) on soil on rock,
+ * a layer of concrete or metal on a layer of bricks, or stone on soil.
  *
  * A piece is a rectangle whose sides are either finished, with the layers showing, or joined, cut flat so that the
  * next piece fits. Everything that touches a joined side (bands of soil, relief, turf) runs into a profile that does
@@ -230,7 +231,7 @@ prop({
 const tile = (b, q, r, o) => {
   const cut = r.cut || [], G = (o.gap || 0) / 2, x0 = r.x0 + (cut[0] ? 0 : G), x1 = r.x1 - (cut[1] ? 0 : G), z0 = r.z0 + (cut[2] ? 0 : G), z1 = r.z1 - (cut[3] ? 0 : G), w = x1 - x0, d = z1 - z0; if (w < 0.012 || d < 0.012) return;
   const any = cut.some(x => x), bv = min(b.bev(o.bev), w * 0.3, d * 0.3, (o.y - o.yb) * 0.8), nx = b.detail && o.sub ? clamp(round(w / o.sub), 1, 12) : 1, nz = b.detail && o.sub ? clamp(round(d / o.sub), 1, 12) : 1, V = [], K = [], F = [], id = (i, j) => i * (nz + 1) + j;
-  const dy = any ? 0 : q.sym(0.004) * b.wonk, lean = 0.004 / max(w, d), tx = any ? 0 : q.sym(lean) * b.wonk, tz = any ? 0 : q.sym(lean) * b.wonk, X0 = x0 + (cut[0] ? 0 : bv), X1 = x1 - (cut[1] ? 0 : bv), Z0 = z0 + (cut[2] ? 0 : bv), Z1 = z1 - (cut[3] ? 0 : bv), hy = (x, z) => o.y + dy + tx * (x - (x0 + x1) / 2) + tz * (z - (z0 + z1) / 2), sh = o.shade || (() => 1);
+  const still = any || o.flat, dy = still ? 0 : q.sym(0.004) * b.wonk, lean = 0.004 / max(w, d), tx = still ? 0 : q.sym(lean) * b.wonk, tz = still ? 0 : q.sym(lean) * b.wonk, X0 = x0 + (cut[0] ? 0 : bv), X1 = x1 - (cut[1] ? 0 : bv), Z0 = z0 + (cut[2] ? 0 : bv), Z1 = z1 - (cut[3] ? 0 : bv), hy = (x, z) => o.y + dy + tx * (x - (x0 + x1) / 2) + tz * (z - (z0 + z1) / 2), sh = o.shade || (() => 1);
   for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) { const x = lerp(X0, X1, i / nx), z = lerp(Z0, Z1, j / nz); V.push([x, hy(x, z), z]); K.push(sh(x, z)); }
   const loop = []; for (let i = 0; i < nx; i++) loop.push([i, nz, 0, 1]); for (let j = nz; j > 0; j--) loop.push([nx, j, 1, 0]); for (let i = nx; i > 0; i--) loop.push([i, 0, 0, -1]); for (let j = 0; j < nz; j++) loop.push([0, j, -1, 0]);
   const m = loop.length, from = V.length, chip = b.wear * (o.chip || 0); if (chip) b.canChip = true;
@@ -256,59 +257,239 @@ const drain = (b, x, y, z, w, turned) => b.group([x, y, z], [0, turned ? 90 : 0,
 });
 
 const PAVED = () => [only(hasBack, T('walk', 'Raised walkway', true)), only(hasFront, T('edge', 'Raised front edge', true)), R('drains', 'Drains', 0, 8, 1, 3), only(hasFront, R('holes', 'Recesses', 0, 5, 1, 2)), only(p => hasFront(p) && p.holes > 0, R('hw', 'Recess width', 0.4, 4, 0.1, 1.2, 'm')), only(p => hasFront(p) && p.holes > 0, R('hd', 'Recess depth', 0.2, 3, 0.05, 0.7, 'm')), only(p => hasFront(p) && p.holes > 0, T('quoin', 'Brick corners', true)), CLOSE()];
-/* Soil, rock and recesses under a paved surface, and the strips the surface is divided into.
- * kit: snapX, snapZ  move a line to the grid of the pattern;  edge(r, y, yb)  a course along a side, `along` it;  lane(r, y, yb), walk(r, y, yb), kerb(r, y, yb) */
-const paved = (b, p, g, kit) => {
-  const { X, Z, open, y1, H, q } = g, [F0, R0, B0, L0] = open, up = 0.05, holes = [], n = F0 && p.soil >= 0.25 ? p.holes : 0;
-  if (n) { const hw = min(p.hw, (p.l - (n + 1) * 0.35) / n), s = (p.l - n * hw) / (n + 1); if (hw >= 0.25) for (let i = 0; i < n; i++) { const a = kit.snapX(-X + s + i * (hw + s)); holes.push([a, kit.snapX(a + hw)]); } }
-  const hd = min(p.hd, p.d - 0.3), back = 0.05, yl = g.hr + p.soil * 0.42, front = [[-X, Z]]; // yl is the floor of the recesses
+/* Soil, rock and recesses under a paved surface. holes are the recesses, [x0, x1] each, hd their depth. */
+const earthwork = (b, g, kit, holes, hd, back) => {
+  const { p, q, X, Z, y1 } = g, yl = g.hr + p.soil * 0.42, front = [[-X, Z]]; // yl is the floor of the recesses
   for (const [a, c] of holes) front.push([a, Z, 'void'], [a, Z - hd, 'void'], [c, Z - hd, 'void'], [c, Z]);
   for (const r of runs(g, front)) { const w = cliff(b, g, walk(r.pts, r.closed, g.step, r.ends), r.closed, { skip: (t, y) => t === 'void' && y < yl - 0.08 }); rocks(b, g, r.pts, r.closed); studs(b, g, w); }
   for (const [a, c] of holes) {
     const w = cliff(b, g, walk([[a - 0.13, Z - back], [c + 0.13, Z - back]], false, g.step), false, { top: yl }); if (w) w.top = yl; rocks(b, g, [[a - 0.03, Z - back], [c + 0.03, Z - back]], false); // runs on behind the walls beside it
     studs(b, g, w);
     kit.edge({ x0: a - INSET * 0.6, x1: c + INSET * 0.6, z0: Z - hd - INSET * 0.4, z1: Z - back + 0.02 }, yl + 0.06, yl - 0.012, 'x', true);
-    if (p.quoin) { const ch = 0.078, y0 = yl - ch * 1.5, m = max(1, floor((y1 - y0) / ch)), h = (y1 - y0) / m; for (const [x, s] of [[a, -1], [c, 1]]) { for (let i = 0; i < m; i++) { const f = i % 2, w0 = f ? 0.12 : 0.23, d0 = f ? 0.25 : 0.13, j = q.range(0, 0.008); b.box(w0, h - 0.009, d0, { at: [x + s * (w0 / 2 - INSET * 0.35 - j), y0 + (i + 0.5) * h, Z - 0.012 + j - d0 / 2], mat: 'brick', bev: 0.008, tint: q.sym(1) }); if (!f && q.chance(0.55)) b.box(0.11, h - 0.009, 0.1, { at: [x + s * (w0 + 0.057 - INSET * 0.35), y0 + (i + 0.5) * h, Z - 0.02 - 0.05], mat: 'brick', bev: 0.008, tint: q.sym(1) }); } b.box(0.1, y1 - y0 - 0.02, 0.11, { at: [x + s * (0.062 - INSET * 0.35), (y0 + y1) / 2, Z - 0.022 - 0.055], mat: 'mortar', bev: 0 }); } }
+    if (p.quoin) { const ch = kit.corner ? 0.13 : 0.078, long = kit.corner ? 1.35 : 1, slot = kit.corner || (() => 'brick'), y0 = yl - ch * 1.5, m = max(1, floor((y1 - y0) / ch)), h = (y1 - y0) / m; for (const [x, s] of [[a, -1], [c, 1]]) { for (let i = 0; i < m; i++) { const f = i % 2, w0 = (f ? 0.12 : 0.23) * long, mat = slot(), d0 = f ? 0.25 : 0.13, j = q.range(0, 0.008); b.box(w0, h - 0.009, d0, { at: [x + s * (w0 / 2 - INSET * 0.35 - j), y0 + (i + 0.5) * h, Z - 0.012 + j - d0 / 2], mat, bev: 0.008, tint: q.sym(1) }); if (!f && q.chance(0.55)) b.box(0.11, h - 0.009, 0.1, { at: [x + s * (w0 + 0.057 - INSET * 0.35), y0 + (i + 0.5) * h, Z - 0.02 - 0.05], mat, bev: 0.008, tint: q.sym(1) }); } b.box(0.1, y1 - y0 - 0.02, 0.11, { at: [x + s * (0.062 - INSET * 0.35), (y0 + y1) / 2, Z - 0.022 - 0.055], mat: 'mortar', bev: 0 }); } }
   }
+};
+/* Bricks and recesses under a paved surface, in running bond that turns the corners: at a finished corner the courses take turns
+ * to show the long side of the brick that both walls share. At a joined side every other course is cut through the middle of a brick.
+ * p.soil is the depth of the layer, p.brick the length of a brick. */
+const FACE = 0.045, JOINT = 0.014; // how far the bricks stand back from the edge of the surface, and the mortar behind the bricks
+const masonry = (b, g, kit, holes, hd) => {
+  const { p, q, X, Z, open, y1, sd } = g, size = max(p.brick, sqrt((g.long + holes.length * hd) * p.soil / (0.3 * 3600))), m = max(p.soil >= 0.25 ? 2 : 1, round(p.soil / (size * 0.3))), ch = p.soil / m, low = holes.length ? clamp(round(m * 0.42), 1, m - 1) : m, yl = low * ch; // very large pieces get larger bricks; ch is the height of a course
+  const hash = k => clamp(PS.noise(k * 1.37 + 0.5, 0.5, 0.5, 9) * 1.6, -1, 1), edge = (x, z) => [x - Math.sign(x) * (open[x > 0 ? 1 : 3] ? FACE + JOINT : 0), z - Math.sign(z) * (open[z > 0 ? 0 : 2] ? FACE + JOINT : 0)];
+  const grime = (x, y, z) => { const w = g.free(x, z), a = fbm(x * 1.3, y * 1.3, z * 1.3, sd + 400, 3) * 0.32 * p.stain * w, run = smooth(0.45, 0, y1 - y) * smooth(-0.1, 0.5, PS.noise(x * 5, 0.5, z * 5, sd + 401)) * 0.3 * p.stain * w, k = (1 + a - run) * (1 - 0.22 * smooth(0.4, 0, y)); return kit.rusty ? [k * (1 + run * 0.4), k * (1 - run * 0.6), k * (1 - run * 1.2)] : [k, k, k * (1 + run * 0.15)]; };
+  /* Courses k0 to k1 along the finished sides. */
+  const lay = (front, k0, k1) => { for (const r of runs(g, front)) {
+    const P = r.pts, n = P.length, L = r.closed ? n : n - 1, D = Array.from({ length: L }, (_, i) => { const a = P[i], c = P[(i + 1) % n], l = hypot(c[0] - a[0], c[1] - a[1]); return [(c[0] - a[0]) / l, (c[1] - a[1]) / l]; });
+    const end = i => !r.closed && (i === 0 || i === n - 1), out = i => { if (end(i)) return false; const a = D[mod(i - 1, n)], c = D[i % n]; return a[0] * c[1] - a[1] * c[0] < 0; }; // out: a corner that points outwards
+    const at = (i, e) => { let [x, z] = P[i % n]; for (const d of end(i) ? [D[min(i, L - 1)]] : [D[mod(i - 1, n)], D[i % n]]) { x += d[1] * e; z -= d[0] * e; } return [x, z]; };
+    const S = D.map((d, i) => { const a = at(i, FACE), c = at(i + 1, FACE), l = hypot(c[0] - a[0], c[1] - a[1]), o0 = out(i), o1 = out(r.closed ? (i + 1) % n : i + 1), odd = o0 ? 1 : 0, c0 = max(odd ? (o1 ? 3 : 1) : 2, 2 * round((l / (size / 2) - odd) / 2) + odd); return { a, d, o0, o1, n: c0, w: l / c0 }; }); // w is half a brick
+    S.forEach((s, i) => {
+      const nr = [-s.d[1], s.d[0]], e0 = at(i, FACE + JOINT), e1 = at(i + 1, FACE + JOINT), M = ceil(s.n / 2); b.push(Array.from({ length: M + 1 }, (_, j) => [k0, k1].map(k => [lerp(e0[0], e1[0], j / M), k * ch, lerp(e0[1], e1[1], j / M)])).flat(), Array.from({ length: M }, (_, j) => ({ v: [j * 2, j * 2 + 2, j * 2 + 3, j * 2 + 1] })), { mat: 'mortar', shade: () => 0.85 }); // in strips, so that it stays behind the bricks when the block is twisted
+      b.group([s.a[0], 0, s.a[1]], [0, Math.atan2(nr[0], nr[1]) * DEG, 0], () => b.group([0, 0, 0], [90, 0, 0], () => { // a wall is paving stood on its side
+        for (let k = k0; k < k1; k++) {
+          const odd = k % 2, last = s.o1 && odd ? s.n - 1 : s.n;
+          for (let c = s.o0 ? 1 - odd : -odd; c < last; c += 2) {
+            const c0 = max(c, 0), c1 = min(c + 2, last), turn0 = s.o0 && c === 0, turn1 = s.o1 && !odd && c1 === s.n, cut = [c < 0 && end(i), c + 2 > last && end(i + 1), false, false], fit = cut[0] || cut[1], G = p.gap / 2;
+            const deep = turn0 ? S[mod(i - 1, L)].w : turn1 ? S[(i + 1) % L].w : 0, worn = !fit && !deep && q.chance(0.05 * p.relief), y = fit ? 0 : max(-0.006, q.sym(0.005) * p.relief - (worn ? 0.006 : 0));
+            tile(b, q, { x0: c0 * s.w - (turn0 ? G : 0), x1: c1 * s.w + (turn1 ? G : 0), z0: -(k + 1) * ch, z1: -k * ch, cut }, { y, yb: deep ? G - deep : -JOINT, mat: !fit && q.chance(0.24) ? 'brick2' : 'brick', tint: fit ? hash(k + 3) : undefined, gap: p.gap, bev: 0.007, chip: worn ? 1.5 : 0.25, chipSize: 0.022, shade: (x, v) => grime(s.a[0] + s.d[0] * x, -v, s.a[1] + s.d[1] * x) });
+          }
+        }
+      }));
+    });
+  } };
+  const front = [[-X, Z]]; for (const [a, c] of holes) front.push([a, Z], [a, Z - hd], [c, Z - hd], [c, Z]);
+  lay(null, 0, low); if (low < m) lay(front, low, m);
+  for (const [a, c] of holes) { // floor of a recess
+    const x0 = a - FACE, x1 = c + FACE, z0 = Z - hd - FACE, z1 = Z - FACE + 0.03; b.box(x1 - x0, 0.036, z1 - z0 - 0.015, { at: [(x0 + x1) / 2, yl + 0.016, (z0 + z1 - 0.015) / 2], mat: 'mortar', bev: 0 }); kit.edge({ x0, x1, z0, z1 }, yl + 0.05, yl - 0.002, 'x', true);
+  }
+  // underside, and the cut through the bricks on the joined sides
+  const C = [[-X, Z], [X, Z], [X, -Z], [-X, -Z]], E = C.map(c => edge(...c)); b.push(E.map(([x, z]) => [x, 0, z]), [{ v: [3, 2, 1, 0] }], { mat: 'mortar', shade: () => 0.6 });
+  if (p.close) for (let i = 0; i < 4; i++) {
+    if (open[i]) continue; const a = E[i], c = E[(i + 1) % 4], l = hypot(c[0] - a[0], c[1] - a[1]), n = max(1, round(l / (size / 2))), V = [], F = [], face = (u0, u1, v0, v1, s) => { const o = V.length; for (const [u, v] of [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]) V.push([lerp(a[0], c[0], u), v, lerp(a[1], c[1], u)]); F.push({ v: [o, o + 1, o + 2, o + 3], s }); }, e = p.gap / l;
+    for (let k = 0; k < m; k++) { face(0, 1, k * ch, k * ch + p.gap, 'mortar'); for (let j = 0, u = 0; u < 1; j++) { const t = min(1, (j + (k % 2 ? 0.5 : 1)) / n); if (t - u > e) { face(u, t - e, k * ch + p.gap, (k + 1) * ch, 'brick'); face(t - e, t, k * ch + p.gap, (k + 1) * ch, 'mortar'); } u = t; } }
+    b.push(V, F, { mat: 'brick', smooth: 1 });
+  }
+};
+/* The strips a paved surface is divided into, on the soil and rock or on kit.body(b, g, kit, holes, hd).
+ * kit: snapX, snapZ  move a line to the grid of the pattern;  bed, sink, rim  color of the bed, how deep it lies and how far inside the finished sides;
+ *       edge(r, y, yb)  a course along a side, `along` it;  lane(r, y, yb), walk(r, y, yb), kerb(r, y, yb) */
+const paved = (b, p, g, kit) => {
+  const { X, Z, open, y1, H, q } = g, [F0, R0, B0, L0] = open, up = 0.05, holes = [], n = F0 && p.soil >= 0.25 ? p.holes : 0;
+  if (n) { const hw = min(p.hw, (p.l - (n + 1) * 0.35) / n), s = (p.l - n * hw) / (n + 1); if (hw >= 0.25) for (let i = 0; i < n; i++) { const a = kit.snapX(-X + s + i * (hw + s)); holes.push([a, kit.snapX(a + hw)]); } }
+  const back = kit.body ? 0 : 0.05; (kit.body || earthwork)(b, g, kit, holes, min(p.hd, p.d - 0.3), back);
   // bed of mortar that the stones lie in
-  const bed = H - 0.016, in0 = (i, v) => v - (open[i] ? 0.02 : 0), bx = [-in0(3, X), in0(1, X)], bz = [-in0(2, Z), in0(0, Z) - (holes.length ? back : 0)]; b.box(bx[1] - bx[0], bed - y1 + 0.004, bz[1] - bz[0], { at: [(bx[0] + bx[1]) / 2, (bed + y1 - 0.004) / 2, (bz[0] + bz[1]) / 2], mat: 'mortar', bev: 0 });
+  const bed = H - (kit.sink || 0.016), under = kit.bed || 'mortar', in0 = (i, v) => v - (open[i] ? kit.rim || 0.02 : 0), bx = [-in0(3, X), in0(1, X)], bz = [-in0(2, Z), in0(0, Z) - (holes.length ? back : 0)]; b.box(bx[1] - bx[0], bed - y1 + 0.004, bz[1] - bz[0], { at: [(bx[0] + bx[1]) / 2, (bed + y1 - 0.004) / 2, (bz[0] + bz[1]) / 2], mat: under, bev: 0 });
   const e = kit.border, cut = (x0, x1, z0, z1) => [!L0 && x0 <= -X + 1e-6, !R0 && x1 >= X - 1e-6, !B0 && z0 <= -Z + 1e-6, !F0 && z1 >= Z - 1e-6], rect = (x0, x1, z0, z1) => ({ x0, x1, z0, z1, cut: cut(x0, x1, z0, z1) });
   const wide = B0 && p.walk ? kit.snapZ(-Z + clamp(p.d * 0.27, 0.3, 1.5)) : 0, ze = F0 ? kit.snapZ(Z - e) : Z, za = B0 ? (p.walk ? kit.snapZ(wide + kit.kerbW) : kit.snapZ(-Z + e)) : -Z, xa = L0 ? kit.snapX(-X + e) : -X, xb = R0 ? kit.snapX(X - e) : X, low = bed - 0.006;
-  if (B0) { if (p.walk) { b.box(bx[1] - bx[0], up, za - bz[0] - 0.04, { at: [(bx[0] + bx[1]) / 2, bed + up / 2, (za - 0.04 + bz[0]) / 2], mat: 'mortar', bev: 0 }); kit.walk(rect(-X, X, -Z, wide), H + up, y1, L0, R0); kit.kerb(rect(-X, X, wide, za), H + up, y1); } else kit.edge(rect(-X, X, -Z, za), H, y1, 'x'); }
+  if (B0) { if (p.walk) { b.box(bx[1] - bx[0], up, za - bz[0] - 0.04, { at: [(bx[0] + bx[1]) / 2, bed + up / 2, (za - 0.04 + bz[0]) / 2], mat: under, bev: 0 }); kit.walk(rect(-X, X, -Z, wide), H + up, y1, L0, R0); kit.kerb(rect(-X, X, wide, za), H + up, y1); } else kit.edge(rect(-X, X, -Z, za), H, y1, 'x'); }
   if (F0) { let x = -X; for (const [a, c] of holes.concat([[X, X]])) { if (a > x) kit.edge(rect(x, a, ze, Z), H + (p.edge ? up : 0), y1 - 0.012, 'x'); if (c > a) kit.edge(rect(a, c, ze, Z - back), H, y1 - 0.02, 'x'); x = c; } }
   if (ze > za) { if (L0) kit.edge(rect(-X, xa, za, ze), H, y1, 'z'); if (R0) kit.edge(rect(xb, X, za, ze), H, y1, 'z'); if (xb > xa) kit.lane(rect(xa, xb, za, ze), H, low); }
-  const dw = min(0.36, (ze - za) * 0.7, p.l * 0.3); if (dw > 0.1) for (let i = 0; i < p.drains; i++) { const t = (i + 0.5 + q.sym(0.2)) / p.drains, up0 = wide && i % 3 === 2 && wide + Z > dw * 0.95, x = lerp(xa + dw * 0.7, xb - dw * 0.7, t); drain(b, x, up0 ? H + up + 0.003 : H + 0.003, up0 ? (wide - Z) / 2 : lerp(za + dw * 0.62, ze - dw * 0.62, i % 2 ? 0.25 : 0.72), dw, q.chance(0.5)); }
-  close(b, g); trim(b, g);
+  const dw = min(0.36, (ze - za) * 0.7, p.l * 0.3); if (dw > 0.1) for (let i = 0; i < p.drains; i++) { const t = (i + 0.5 + q.sym(0.2)) / p.drains, up0 = wide && i % 3 === 2 && wide + Z > dw * 0.95, x = lerp(xa + dw * 0.7, xb - dw * 0.7, t), z = up0 ? (wide - Z) / 2 : lerp(za + dw * 0.62, ze - dw * 0.62, i % 2 ? 0.25 : 0.72); if (kit.drains) kit.drains.push([x, z, dw / 2 + 0.015]); drain(b, x, up0 ? H + up + 0.003 : H + 0.003, z, dw, q.chance(0.5)); }
+  if (!kit.body) close(b, g); trim(b, g);
 };
-const TRIM = { brick: ['Brick', '#8b5848', 0.92], mortar: ['Mortar', '#6f675b', 1], iron: ['Drains', '#5e473f', 0.6, 0.4], dark: ['Holes', '#17120f', 1] };
+const TRIM = { brick: ['Brick', '#8b5848', 0.92], mortar: ['Mortar', '#6f675b', 1], iron: ['Drains', '#5e473f', 0.6, 0.4], dark: ['Holes', '#17120f', 1] }, BRICK2 = ['Second brick', '#74493e', 0.92];
 
+/* Concrete slabs: settings, colors, and the kit that paved() lays them with. */
+const SLABS = () => [S('pave', 'Paving', { flags: 'Uneven slabs', grid: 'Square slabs', cast: 'Large cast slabs' }, 'flags'), R('size', 'Slab size', 0.25, 2, 0.05, 0.45, 'm'), R('stain', 'Stains', 0, 1, 0.05, 0.5), R('crack', 'Cracked slabs', 0, 1, 0.05, 0.3)];
+const SLAB = { slab: ['Concrete', '#a19f95', 0.9], slab2: ['Second concrete', '#8e8d85', 0.9], crack: ['Cracks', '#5a564f', 1] }, SLABSIZE = { cast: { params: { size: 1.4 } }, grid: { params: { size: 0.5 } } };
+const slabs = (b, p, g) => {
+  const { q, sd } = g, stain = (x, z) => { const a = fbm(x * 1.5, 0.5, z * 1.5, sd + 200, 3) * 0.3 * p.stain, f = PS.noise(x * 9, 0.5, z * 9, sd + 201) * 0.07 * p.stain, k = 1 + a + f; return [k, k * (1 - abs(a) * 0.04), k * (1 - max(0, -a) * 0.3)]; };
+  const O = (y, yb, mat, o) => Object.assign({ y, yb, mat, gap: 0.012, bev: 0.012, sub: 0.17, shade: stain, chip: 0.5, chipSize: 0.028 }, o), any = () => q.chance(0.22) ? 'slab2' : 'slab', joint = r => Object.assign({}, r, { cut: null });
+  const put = (r, y, yb, o) => {
+    tile(b, q, joint(r), O(y, yb, any(), o)); const w = r.x1 - r.x0, d = r.z1 - r.z0; if (!b.detail || min(w, d) < 0.2) return; const f = b.fork(); if (!f.chance(p.crack * 0.8)) return; // a crack runs in from one side
+    const a = f.int(0, 3), E = [[r.x0, lerp(r.z0, r.z1, f.range(0.25, 0.75)), 1, 0], [r.x1, lerp(r.z0, r.z1, f.range(0.25, 0.75)), -1, 0], [lerp(r.x0, r.x1, f.range(0.25, 0.75)), r.z0, 0, 1], [lerp(r.x0, r.x1, f.range(0.25, 0.75)), r.z1, 0, -1]][a], L = min(a < 2 ? w : d, 0.7) * f.range(0.45, 0.85), m = 5, up = [], dn = [], sw = f.sym(0.4); let e = 0;
+    for (let i = 0; i <= m; i++) { const t = i / m, u = 0.024 + L * t, h = 0.0045 * (1 - t) + 0.0006, x = E[0] + E[2] * u + E[3] * e, z = E[1] + E[3] * u + E[2] * e; up.push([x + E[3] * h, -(z + E[2] * h)]); dn.push([x - E[3] * h, -(z - E[2] * h)]); e = clamp(e + (sw + f.sym(1)) * L * 0.09, -0.08, 0.08); }
+    let P = up.concat(dn.reverse()); if (P.reduce((s, v, i) => { const n = P[(i + 1) % P.length]; return s + v[0] * n[1] - n[0] * v[1]; }, 0) < 0) P = P.reverse(); b.crack(P, { at: [0, y + 0.006, 0], rot: [-90, 0, 0], mat: 'crack' });
+  };
+  const course = (r, len, along) => row(r, max(1, round((along === 'z' ? r.z1 - r.z0 : r.x1 - r.x0) / len)), along);
+  return {
+    snapX: x => x, snapZ: z => z, border: clamp(p.d * 0.15, 0.18, 0.4), kerbW: 0.1,
+    edge: (r, y, yb, along) => { for (const t of course(r, 0.48, along)) put(t, y, yb, { bev: 0.018 }); },
+    kerb: (r, y, yb) => { for (const t of course(r, 0.6)) tile(b, q, joint(t), O(y, yb, 'slab', { bev: 0.016, sub: 0.3 })); },
+    walk: (r, y, yb) => { for (const t of course(r, max(0.4, min(0.7, r.z1 - r.z0)))) put(t, y, yb); },
+    lane: (r, y, yb) => {
+      const w = r.x1 - r.x0, d = r.z1 - r.z0, s = max(p.size, sqrt(w * d / 500)); // very large pieces get larger slabs
+      const L = p.pave === 'flags' ? flags(q, r, s * 1.25) : row(r, max(1, round(d / s)), 'z').flatMap(t => row(t, max(1, round(w / s))));
+      for (const t of L) put(t, y, yb);
+    }
+  };
+};
 prop({
   id: 'concreteground', name: 'Concrete ground', cat: 'Grounds', style: { wonk: 0.5, wear: 0.4, tint: 0.55, grad: 0.22, edge: 0.3 },
-  params: [...SIZE(), S('pave', 'Paving', { flags: 'Uneven slabs', grid: 'Square slabs', cast: 'Large cast slabs' }, 'flags'), R('size', 'Slab size', 0.25, 2, 0.05, 0.45, 'm'), R('stain', 'Stains', 0, 1, 0.05, 0.5), R('crack', 'Cracked slabs', 0, 1, 0.05, 0.3), ...LAYERS(0.12), ...PAVED()],
-  colors: Object.assign({ slab: ['Concrete', '#a19f95', 0.9], slab2: ['Second concrete', '#8e8d85', 0.9], crack: ['Cracks', '#5a564f', 1] }, EARTH, TRIM),
-  looks: { earth: SOILS, pave: { cast: { params: { size: 1.4 } }, grid: { params: { size: 0.5 } } } },
+  params: [...SIZE(), ...SLABS(), ...LAYERS(0.12), ...PAVED()],
+  colors: Object.assign({}, SLAB, EARTH, TRIM),
+  looks: { earth: SOILS, pave: SLABSIZE },
   make(b, p) {
-    const q = b.fork(), g = plan(b, p, q), sd = g.sd, stain = (x, z) => { const a = fbm(x * 1.5, 0.5, z * 1.5, sd + 200, 3) * 0.3 * p.stain, f = PS.noise(x * 9, 0.5, z * 9, sd + 201) * 0.07 * p.stain, k = 1 + a + f; return [k, k * (1 - abs(a) * 0.04), k * (1 - max(0, -a) * 0.3)]; };
-    const O = (y, yb, mat, o) => Object.assign({ y, yb, mat, gap: 0.012, bev: 0.012, sub: 0.17, shade: stain, chip: 0.5, chipSize: 0.028 }, o), any = () => q.chance(0.22) ? 'slab2' : 'slab', joint = r => Object.assign({}, r, { cut: null });
-    const put = (r, y, yb, o) => {
-      tile(b, q, joint(r), O(y, yb, any(), o)); const w = r.x1 - r.x0, d = r.z1 - r.z0; if (!b.detail || min(w, d) < 0.2) return; const f = b.fork(); if (!f.chance(p.crack * 0.8)) return; // a crack runs in from one side
-      const a = f.int(0, 3), E = [[r.x0, lerp(r.z0, r.z1, f.range(0.25, 0.75)), 1, 0], [r.x1, lerp(r.z0, r.z1, f.range(0.25, 0.75)), -1, 0], [lerp(r.x0, r.x1, f.range(0.25, 0.75)), r.z0, 0, 1], [lerp(r.x0, r.x1, f.range(0.25, 0.75)), r.z1, 0, -1]][a], L = min(a < 2 ? w : d, 0.7) * f.range(0.45, 0.85), m = 5, up = [], dn = [], sw = f.sym(0.4); let e = 0;
-      for (let i = 0; i <= m; i++) { const t = i / m, u = 0.024 + L * t, h = 0.0045 * (1 - t) + 0.0006, x = E[0] + E[2] * u + E[3] * e, z = E[1] + E[3] * u + E[2] * e; up.push([x + E[3] * h, -(z + E[2] * h)]); dn.push([x - E[3] * h, -(z - E[2] * h)]); e = clamp(e + (sw + f.sym(1)) * L * 0.09, -0.08, 0.08); }
-      let P = up.concat(dn.reverse()); if (P.reduce((s, v, i) => { const n = P[(i + 1) % P.length]; return s + v[0] * n[1] - n[0] * v[1]; }, 0) < 0) P = P.reverse(); b.crack(P, { at: [0, y + 0.006, 0], rot: [-90, 0, 0], mat: 'crack' });
-    };
-    const course = (r, len, along) => row(r, max(1, round((along === 'z' ? r.z1 - r.z0 : r.x1 - r.x0) / len)), along);
-    paved(b, p, g, {
-      snapX: x => x, snapZ: z => z, border: clamp(p.d * 0.15, 0.18, 0.4), kerbW: 0.1,
-      edge: (r, y, yb, along) => { for (const t of course(r, 0.48, along)) put(t, y, yb, { bev: 0.018 }); },
-      kerb: (r, y, yb) => { for (const t of course(r, 0.6)) tile(b, q, joint(t), O(y, yb, 'slab', { bev: 0.016, sub: 0.3 })); },
-      walk: (r, y, yb) => { for (const t of course(r, max(0.4, min(0.7, r.z1 - r.z0)))) put(t, y, yb); },
-      lane: (r, y, yb) => {
-        const w = r.x1 - r.x0, d = r.z1 - r.z0, s = max(p.size, sqrt(w * d / 500)); // very large pieces get larger slabs
-        const L = p.pave === 'flags' ? flags(q, r, s * 1.25) : row(r, max(1, round(d / s)), 'z').flatMap(t => row(t, max(1, round(w / s))));
-        for (const t of L) put(t, y, yb);
-      }
-    });
+    const g = plan(b, p, b.fork()); paved(b, p, g, slabs(b, p, g));
   }
+});
+/* Two layers: the paving of a kit on bricks. */
+const BRICKS = () => [R('soil', 'Brick layer depth', 0.1, 4, 0.05, 0.9, 'm'), only(hasSide, R('brick', 'Brick length', 0.14, 0.6, 0.02, 0.26, 'm')), only(hasSide, R('gap', 'Brick joints', 0.004, 0.03, 0.001, 0.012, 'm')), only(hasSide, R('relief', 'Uneven bricks', 0, 1.5, 0.05, 0.8)), ...PAVED().filter(x => x.id !== 'quoin')];
+const onBricks = (b, p, make) => { const g = plan(b, Object.assign({}, p, { rock: 0, bands: 1 }), b.fork()), kit = Object.assign(make(b, p, g), { body: masonry }); paved(b, p, g, kit); if (kit.done) kit.done(); };
+prop({
+  id: 'concretebrickground', name: 'Concrete brick', cat: 'Grounds', style: { wonk: 0.5, wear: 0.4, tint: 0.75, grad: 0.22, edge: 0.3 },
+  params: [...SIZE().filter(x => x.id !== 'earth'), ...SLABS(), R('top', 'Concrete thickness', 0.06, 0.4, 0.01, 0.18, 'm'), ...BRICKS()],
+  colors: Object.assign({}, SLAB, { brick: TRIM.brick, brick2: BRICK2, mortar: TRIM.mortar, iron: TRIM.iron, dark: TRIM.dark }),
+  looks: { pave: SLABSIZE },
+  make(b, p) { onBricks(b, p, slabs); }
+});
+
+/* Steel deck: the kit that paved() lays diamond plate, riveted plates or grating with, in a frame of channels.
+ * Rivets and the raised pattern are collected, and added by kit.done(). */
+const steel = (b, p, g) => {
+  const { q, sd, X, Z, open } = g, area = p.l * p.d, E = 1e-6, wide = max(1, sqrt(area / 25)), th = 0.014, inset = 0.02, lip = 0.012, rows = 0.2 * max(1, area / max(p.size, sqrt(area / 300)) / 45 / wide), bolts = [[], []], marks = [[], []]; // very large pieces get fewer rivets, bars and marks
+  const rust = (x, y, z, to) => { const [tr, tg, tb] = to || [1.02, 0.42, 0.2]; const a = fbm(x * 1.5, y * 1.5, z * 1.5, sd + 500, 3) * 0.8 + PS.noise(x * 9, y * 9, z * 9, sd + 501) * 0.22, e = lerp(0.75, -0.7, p.stain), t = p.stain ? smooth(e, e + 0.4, a) * 0.85 : 0, k = 1 + a * 0.14; return [k * lerp(1, tr, t), k * lerp(1, tg, t), k * lerp(1, tb, t)]; };
+  const O = (y, yb, mat, o) => Object.assign({ y, yb, mat, flat: true, gap: 0.006, bev: 0.004, sub: max(0.12, sqrt(area / 3500)), shade: (x, z) => rust(x, y, z) }, o), bare = r => Object.assign({}, r, { cut: null });
+  const bar = (x0, x1, y0, y1, z0, z1, mat, o) => { const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]; if (x1 - x0 > 1e-3 && y1 - y0 > 1e-3 && z1 - z0 > 1e-3) b.box(x1 - x0, y1 - y0, z1 - z0, Object.assign({ at: c, mat, bev: 0, shade: v => rust(v[0] + c[0], v[1] + c[1], v[2] + c[2]) }, o)); };
+  const rivet = (at, n, r) => { const [V, F] = bolts, m = b.detail > 1 ? 8 : 6, o = V.length, u = abs(n[1]) > 0.5 ? [1, 0, 0] : [0, 1, 0], v = PS.cross(n, u), h = r * 0.55; for (const [e, y] of [[r, -0.001], [r * 0.62, h]]) for (let i = 0; i < m; i++) { const a = TAU * i / m; V.push(add(add(at, mul(n, y)), add(mul(u, cos(a) * e), mul(v, sin(a) * e)))); } for (let i = 0; i < m; i++) { const k = (i + 1) % m; F.push({ v: [o + i, o + k, o + m + k, o + m + i] }); } F.push({ v: Array.from({ length: m }, (_, i) => o + m + i) }); };
+  /* Rivets from a to c, half a gap away from either end. */
+  const seam = (a, c, n, r, gap) => { if (!p.rivets || !b.detail) return; const l = hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]), m = max(1, round(l / (gap * wide))); for (let i = 0; i < m; i++) rivet(a.map((x, k) => lerp(x, c[k], (i + 0.5) / m)), n, r); };
+  const plate = (r, y, yb, kind) => {
+    tile(b, q, bare(r), O(y, yb, 'metal')); const e = p.rivets && b.detail ? 0.028 : 0, x0 = r.x0 + e, x1 = r.x1 - e, z0 = r.z0 + e, z1 = r.z1 - e;
+    if (e && x1 - x0 > 0.1 && z1 - z0 > 0.1) { for (const z of [z0, z1]) seam([x0, y, z], [x1, y, z], UP, 0.011, rows); for (const x of [x0, x1]) seam([x, y, z0], [x, y, z1], UP, 0.011, rows); }
+    if (kind !== 'tread') return; const [V, F] = marks, u = max([0.17, 0.1, 0.08][b.detail], sqrt(area / 3000)), w = x1 - x0 - 0.05, d = z1 - z0 - 0.05, n = floor(w / u), m = floor(d / u), k = u * 0.42, h = 0.0045;
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { // lozenges with a ridge, turned by 90 degrees from one to the next
+      const x = (x0 + x1) / 2 + (i - (n - 1) / 2) * u, z = (z0 + z1) / 2 + (j - (m - 1) / 2) * u, s = (i + j) % 2 ? 0.7071 : -0.7071, o = V.length, P = (a, c, t) => V.push([x + a * 0.7071 + c * s, y + t, z + a * s - c * 0.7071]); P(-k, 0, 0); P(0, -k * 0.27, 0); P(k, 0, 0); P(0, k * 0.27, 0); P(-k * 0.5, 0, h); P(k * 0.5, 0, h);
+      for (const v of [[0, 1, 5, 4], [1, 2, 5], [2, 3, 4, 5], [3, 0, 4]]) F.push({ v: v.map(c => o + c) });
+    }
+  };
+  const grate = (r, y) => {
+    const G = 0.003, x0 = r.x0 + G, x1 = r.x1 - G, z0 = r.z0 + G, z1 = r.z1 - G, f = 0.02, yb = y - 0.032, nx = max(2, round((x1 - x0) / ([0.11, 0.06, 0.045][b.detail] * wide))), nz = max(2, round((z1 - z0) / ([0.4, 0.2, 0.15][b.detail] * wide))), tint = q.sym(0.5);
+    for (const [a, c] of [[z0, z0 + f], [z1 - f, z1]]) bar(x0, x1, yb, y, a, c, 'metal', { tint }); for (const [a, c] of [[x0, x0 + f], [x1 - f, x1]]) bar(a, c, yb, y, z0 + f, z1 - f, 'metal', { tint });
+    for (let i = 1; i < nx; i++) { const x = lerp(x0, x1, i / nx); bar(x - 0.004 * wide, x + 0.004 * wide, yb, y - 0.002, z0 + f, z1 - f, 'metal', { tint }); } for (let j = 1; j < nz; j++) { const z = lerp(z0, z1, j / nz); bar(x0 + f, x1 - f, y - 0.013, y - 0.004, z - 0.004, z + 0.004, 'mark', { tint }); }
+  };
+  /* Channel under the rectangle t, open towards the finished sides that t touches. Its top is at y, where a plate goes on. */
+  const channel = (t, y, yb) => {
+    const o = [t.z1 > Z - E && open[0], t.x1 > X - E && open[1], t.z0 < -Z + E && open[2], t.x0 < -X + E && open[3]], at = e => [t.x0 + (o[3] ? e : 0), t.x1 - (o[1] ? e : 0), t.z0 + (o[2] ? e : 0), t.z1 - (o[0] ? e : 0)], [a0, a1, c0, c1] = at(inset), [f0, f1, h0, h1] = at(0.004), D = 0.075, y0 = yb + lip, ym = (y + y0) / 2, tint = q.sym(0.4), T = { tint };
+    bar(a0, a1, y0, y, c0, c1, 'beam', T); const rib = (x0, x1, z0, z1) => bar(x0, x1, y0, y, z0, z1, 'beam', T), ribs = (a, c) => { const m = max(1, round((c - a) / 0.6)); return Array.from({ length: m }, (_, i) => lerp(a, c, (i + 0.5) / m)); }, r = min(0.012, (y - y0) * 0.22);
+    if (o[0]) bar(f0, f1, yb, y0, h1 - D, h1, 'beam', T); if (o[2]) bar(f0, f1, yb, y0, h0, h0 + D, 'beam', T); const s0 = h0 + (o[2] ? D : 0), s1 = h1 - (o[0] ? D : 0); if (o[3]) bar(f0, f0 + D, yb, y0, s0, s1, 'beam', T); if (o[1]) bar(f1 - D, f1, yb, y0, s0, s1, 'beam', T);
+    for (const [on, z, s] of [[o[0], c1, 1], [o[2], c0, -1]]) if (on) { for (const x of ribs(a0, a1)) rib(x - 0.006, x + 0.006, s > 0 ? z : z - 0.014, s > 0 ? z + 0.014 : z); seam([a0, ym, z], [a1, ym, z], [0, 0, s], r, 0.15); }
+    for (const [on, x, s] of [[o[1], a1, 1], [o[3], a0, -1]]) if (on) { for (const z of ribs(c0, c1)) rib(s > 0 ? x : x - 0.014, s > 0 ? x + 0.014 : x, z - 0.006, z + 0.006); seam([x, ym, c0], [x, ym, c1], [s, 0, 0], r, 0.15); }
+  };
+  const course = (r, len, along) => row(r, max(1, round((along === 'z' ? r.z1 - r.z0 : r.x1 - r.x0) / len)), along);
+  return {
+    snapX: x => x, snapZ: z => z, border: clamp(p.d * 0.07, 0.1, 0.2), kerbW: 0.06, bed: p.pave === 'grate' ? 'dark' : 'beam', sink: p.pave === 'grate' ? 0.036 : 0.016, rim: 0.05, rusty: true,
+    edge: (r, y, yb, along, floor0) => { for (const t of course(r, 1.2, along)) { if (floor0) { plate(t, y, yb); continue; } tile(b, q, bare(t), O(y, y - th, 'beam', { gap: 0.004, sub: 0.3 })); channel(t, y - th, yb); } },
+    kerb: (r, y, yb) => { for (const t of course(r, 1.5)) tile(b, q, bare(t), O(y, yb, p.paint ? 'paint' : 'beam', { gap: 0.004, bev: 0.008, shade: (x, z) => rust(x, y, z, p.paint ? [0.32, 0.2, 0.7] : null) })); },
+    walk: (r, y, yb) => { for (const t of course(r, max(0.5, p.size))) { channel(t, y - th, yb); plate(t, y, y - th, p.pave === 'plate' ? 'plate' : 'tread'); } },
+    lane: (r, y, yb) => { const w = r.x1 - r.x0, d = r.z1 - r.z0, s = max(p.size, sqrt(w * d / 300)); for (const t of row(r, max(1, round(d / s)), 'z').flatMap(c => row(c, max(1, round(w / s))))) if (p.pave === 'grate') grate(t, y); else plate(t, y, yb, p.pave); },
+    done: () => { for (const [[V, F], mat] of [[bolts, 'bolt'], [marks, 'mark']]) if (F.length) b.push(V, F, { mat, smooth: mat === 'bolt' ? 50 : 20, shade: V.map(v => mul(rust(...v), 1.05)) }); }
+  };
+};
+prop({
+  id: 'metalbrickground', name: 'Metal brick', cat: 'Grounds', style: { wonk: 0.5, wear: 0.4, tint: 0.7, grad: 0.22, edge: 0.3 },
+  params: [...SIZE().filter(x => x.id !== 'earth'), S('pave', 'Deck', { tread: 'Diamond plate', plate: 'Riveted plates', grate: 'Grating' }, 'tread'), R('size', 'Plate size', 0.4, 3, 0.05, 1, 'm'), T('rivets', 'Rivets', true), R('stain', 'Rust', 0, 1, 0.05, 0.35), R('top', 'Metal thickness', 0.06, 0.4, 0.01, 0.14, 'm'), ...BRICKS(), only(p => hasBack(p) && p.walk, T('paint', 'Painted step edge', true))],
+  colors: { metal: ['Plates', '#8b979d', 0.45, 0.6], beam: ['Frame', '#4a5a63', 0.5, 0.5], mark: ['Tread pattern', '#a9b4b9', 0.4, 0.65], bolt: ['Rivets', '#b3bbbf', 0.4, 0.7], paint: ['Step edge', '#d1a02f', 0.6], brick: TRIM.brick, brick2: BRICK2, mortar: TRIM.mortar, iron: TRIM.iron, dark: TRIM.dark },
+  looks: { pave: { grate: { params: { drains: 0 } } } },
+  make(b, p) { onBricks(b, p, steel); }
+});
+
+/* Natural stone: the kit that paved() lays flagstones, cobbles or cut blocks with. What grows in the joints is added by kit.done(). */
+const stonework = (b, p, g) => {
+  let kit = null;
+  const { q, sd, X, Z, open } = g, area = p.l * p.d, d = b.detail, wide = max(1, sqrt(area / 25)), s = max(p.size, sqrt(area / 480)), joints = [], border = clamp(p.d * 0.1, 0.14, 0.24), gap = min(p.gap, s * 0.18); // very large pieces get larger and simpler stones
+  const tone = (x, y, z) => { const a = fbm(x * 1.4, y * 1.4, z * 1.4, sd + 600, 3) * 0.3 * p.stain, f = PS.noise(x * 13, y * 13, z * 13, sd + 601) * 0.07 + PS.noise(x * 31, y * 31, z * 31, sd + 602) * 0.04, k = 1 + a + f; return [k, k * (1 - abs(a) * 0.05), k * (1 - max(0, -a) * 0.35)]; };
+  const kind = () => { const k = q.next(); return k < 0.24 ? 'slab2' : k < 0.36 ? 'slab3' : 'slab'; };
+  /* One stone on the convex outline P, [x, z] in the order front, right, back, left. o.cut rounds its corners, o.rise is the height of its rounded rim. */
+  const stone = (P, y, yb, o) => {
+    P = P.filter((v, i) => { const c = P[(i + 1) % P.length]; return hypot(c[0] - v[0], c[1] - v[1]) > 2e-3; }); if (P.length < 3) return; // corners that fall together count once
+    const xs = P.map(v => v[0]), zs = P.map(v => v[1]), hx = (max(...xs) - min(...xs)) / 2, hz = (max(...zs) - min(...zs)) / 2; if (hx < 0.018 || hz < 0.018) return;
+    const Q = [], n = P.length; P.forEach((v, i) => { // corners cut off, long sides divided
+      const a = P[mod(i - 1, n)], c = P[(i + 1) % n], la = hypot(a[0] - v[0], a[1] - v[1]), lc = hypot(c[0] - v[0], c[1] - v[1]), ca = min(o.cut, la * 0.34) / la, cc = min(o.cut, lc * 0.34) / lc;
+      if (d) Q.push([lerp(v[0], a[0], ca), lerp(v[1], a[1], ca)]); else Q.push(v); if (d) Q.push([lerp(v[0], c[0], cc), lerp(v[1], c[1], cc)]);
+      const m = d ? min(8, round(lc / ((d > 1 ? 0.11 : 0.17) * wide * wide))) : 0; for (let k = 1; k < m; k++) { const t = lerp(cc, 1 - min(o.cut, lc * 0.34) / lc, k / m); Q.push([lerp(v[0], c[0], t), lerp(v[1], c[1], t)]); }
+    });
+    const m = Q.length, cx = Q.reduce((e, v) => e + v[0], 0) / m, cz = Q.reduce((e, v) => e + v[1], 0) / m, rise = min(o.rise * b.soft, (y - yb) * 0.7), low = q.range(0, 0.006) * b.wonk * 2, tx = q.sym(0.006) * b.wonk / hx, tz = q.sym(0.006) * b.wonk / hz, V = [], K = [], F = [], seed = q.int(1, 999);
+    const ring = (e, h, rough, dark) => { for (const [x0, z0] of Q) { const l = hypot(x0 - cx, z0 - cz) || 1, out = rough * PS.noise(x0 * 9, h * 14, z0 * 9, seed), x = cx + (x0 - cx) * max(0.1, 1 - e / hx) + (x0 - cx) / l * out, z = cz + (z0 - cz) * max(0.1, 1 - e / hz) + (z0 - cz) / l * out; V.push([x, h, z]); K.push(mix(tone(x, h, z), dark)); } };
+    const lift = (from, amp) => { for (let i = from; i < V.length; i++) { const v = V[i]; v[1] = min(y + 0.001, v[1] - low + tx * (v[0] - cx) + tz * (v[2] - cz) + fbm(v[0] * 7, 0.5, v[2] * 7, seed, 2) * amp); } };
+    ring(0, yb, 0, 0.62); const tall = y - yb - rise, lv = d && tall > 0.05 ? min(wide > 1.4 ? 2 : 4, round(tall / 0.05)) : 0; for (let i = 1; i < lv; i++) ring(0, yb + tall * i / lv, 0.014, 0.92);
+    const from = V.length; ring(0, y - rise, 0.008, 0.86); ring(rise * 0.75, y - rise * 0.25, 0.006, 1.02); if (d) ring(min(hx, hz) * 0.5 + rise * 0.4, y, 0, 1); lift(from, o.rough);
+    const rows = V.length / m; for (let j = 0; j < rows - 1; j++) for (let i = 0; i < m; i++) { const k = (i + 1) % m; F.push({ v: [j * m + i, j * m + k, (j + 1) * m + k, (j + 1) * m + i], e: j === rows - (d ? 3 : 2) ? 1 : 0 }); }
+    F.push({ v: Array.from({ length: m }, (_, i) => (rows - 1) * m + i) }); b.push(V, F, { mat: o.mat || kind(), tint: q.sym(1), smooth: o.smooth || 42, shade: K });
+  };
+  const rect = (r, e) => [[r.x0 + e, r.z1 - e], [r.x1 - e, r.z1 - e], [r.x1 - e, r.z0 + e], [r.x0 + e, r.z0 + e]];
+  const block = (r, y, yb) => stone(rect(r, gap / 2), y, yb, { cut: 0.018, rise: 0.016, rough: 0.006 });
+  /* The part of P that lies more than e behind the line through a with the normal n. */
+  const clip = (P, a, n, e) => { const out = [], f = v => (v[0] - a[0]) * n[0] + (v[1] - a[1]) * n[1] + e; P.forEach((v, i) => { const w = P[(i + 1) % P.length], s0 = f(v), s1 = f(w); if (s0 <= 0) out.push(v); if (s0 * s1 < 0) { const t = s0 / (s0 - s1); out.push([lerp(v[0], w[0], t), lerp(v[1], w[1], t)]); } }); return out; };
+  const pave = (r, y, yb) => {
+    const w = r.x1 - r.x0, h = r.z1 - r.z0, G = gap / 2; if (w < 0.05 || h < 0.05) return;
+    const keep = (P, o) => { stone(P, y, yb, o); P.forEach((v, i) => { const c = P[(i + 1) % P.length], l = hypot(c[0] - v[0], c[1] - v[1]); if (l < 0.03) return; const n = [-(c[1] - v[1]) / l, (c[0] - v[0]) / l]; joints.push([v[0] + n[0] * G, v[1] + n[1] * G, c[0] + n[0] * G, c[1] + n[1] * G, y, l]); }); };
+    if (p.pave === 'setts') { // courses of cut blocks of uneven length
+      const m = max(1, round(h / (s * 0.72))); for (let j = 0; j < m; j++) { const z0 = r.z0 + h * j / m, z1 = r.z0 + h * (j + 1) / m; for (let x = r.x0, first = j % 2; x < r.x1 - 1e-6; first = 0) { let e = x + s * q.range(0.8, 1.35) * (first ? 0.55 : 1); if (r.x1 - e < s * 0.5) e = r.x1; keep(rect({ x0: x, x1: e, z0, z1 }, G).map(v => [v[0] + q.sym(0.004), v[1] + q.sym(0.004)]), { cut: 0.02, rise: 0.02, rough: 0.008 }); x = e; } }
+      return;
+    }
+    const cob = p.pave === 'cobble', nx = max(1, round(w / s)), nz = max(1, round(h / (s * (cob ? 0.88 : 1)))), ax = w / nx, az = h / nz, j0 = cob ? 0.15 : 0.36, C = []; // cells round scattered points; a point left out makes larger flagstones
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) C.push(!cob && nx * nz > 6 && q.chance(0.2) ? null : [r.x0 + (i + 0.5 + (cob ? (j % 2 ? 0.25 : -0.25) : 0) + q.sym(j0)) * ax, r.z0 + (j + 0.5 + q.sym(j0)) * az]);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const c = C[i * nz + j]; if (!c) continue; let P = rect(r, G); for (let u = max(0, i - 4); u <= min(nx - 1, i + 4); u++) for (let v = max(0, j - 4); v <= min(nz - 1, j + 4); v++) { const e = C[u * nz + v]; if (!e || e === c) continue; const l = hypot(e[0] - c[0], e[1] - c[1]); P = clip(P, [(c[0] + e[0]) / 2, (c[1] + e[1]) / 2], [(e[0] - c[0]) / l, (e[1] - c[1]) / l], G); }
+      keep(P, cob ? { cut: s * 0.3, rise: min(0.034, s * 0.17), rough: 0.006, smooth: 65 } : { cut: 0.03, rise: 0.014, rough: 0.009 });
+    }
+  };
+  const course = (r, len, along) => { const l = along === 'z' ? r.z1 - r.z0 : r.x1 - r.x0, a0 = along === 'z' ? r.z0 : r.x0, m = max(1, round(l / len)), C = Array.from({ length: m + 1 }, (_, i) => a0 + l * (i + (i && i < m ? q.sym(0.2) : 0)) / m); return Array.from({ length: m }, (_, i) => Object.assign({}, r, along === 'z' ? { z0: C[i], z1: C[i + 1] } : { x0: C[i], x1: C[i + 1] })); };
+  return kit = {
+    snapX: x => x, snapZ: z => z, border, kerbW: 0.13, corner: kind, drains: [], sink: 0.026, rim: 0.024 + gap / 2,
+    edge: (r, y, yb, along, floor0) => { for (const c of floor0 ? row(r, max(1, round((r.z1 - r.z0) / (0.34 * wide))), 'z') : [r]) for (const t of course(c, floor0 ? 0.42 * wide : 0.42, along)) block(t, y, yb); },
+    kerb: (r, y, yb) => { for (const t of course(r, 0.55)) block(t, y, yb); },
+    walk: (r, y, yb, l, e) => { const zb = r.z0 + min(border, (r.z1 - r.z0) * 0.5), x0 = r.x0 + (l ? border : 0), x1 = r.x1 - (e ? border : 0); for (const t of course(Object.assign({}, r, { z1: zb }), 0.42)) block(t, y, yb); if (l) for (const t of course(Object.assign({}, r, { z0: zb, x1: x0 }), 0.42, 'z')) block(t, y, yb); if (e) for (const t of course(Object.assign({}, r, { z0: zb, x0: x1 }), 0.42, 'z')) block(t, y, yb); pave({ x0, x1, z0: zb, z1: r.z1 }, y, g.H - 0.012); },
+    lane: pave,
+    done: () => {
+      if (!d || !joints.length) return; const moss = new Soup(), grass = new Soup(), sum = []; let all = 0; for (const e of joints) sum.push(all += e[5]);
+      const spot = () => { const k = q.range(0, all); let lo = 0, hi = sum.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (sum[m] < k) lo = m + 1; else hi = m; } const e = joints[lo], t = q.next(); return [lerp(e[0], e[2], t), e[4], lerp(e[1], e[3], t), (e[2] - e[0]) / e[5], (e[3] - e[1]) / e[5]]; }, far = (x, z) => abs(x) < X - 0.03 && abs(z) < Z - 0.03 && !kit.drains.some(e => abs(x - e[0]) < e[2] && abs(z - e[1]) < e[2]), lush = (x, z) => fbm(x * 1.1, 0.5, z * 1.1, sd + 610, 2);
+      for (let i = 0, n = min(round(all * 11 * p.moss * d), 600); i < n; i++) { const [x, y, z, ux, uz] = spot(), e = q.range(0.45, 0.75) * gap + 0.003, l = q.range(1.2, 3); if (!far(x, z) || lush(x, z) + q.sym(0.2) < 0.02) continue; N.blob(moss, [x, y - 0.013, z], [e * lerp(1, l, abs(ux)), q.range(0.009, 0.015), e * lerp(1, l, abs(uz))], q.range(0.75, 1.2), { seg: 5, rings: 3, seed: i, amp: 0.4 }); }
+      for (let i = 0, n = min(round(all * 5 * p.grass * d), 420); i < n; i++) { // tufts of single triangles, both sides
+        const [x, y, z] = spot(); if (!far(x, z) || lush(x, z) + q.sym(0.25) < 0) continue; const big = q.range(0.6, 1.3), hue = q.sym(0.14);
+        for (let k = 0; k < 6; k++) { const a = q.range(0, TAU), h = 0.055 * big * q.range(0.5, 1.2), o = h * q.range(0.15, 0.8), w = 0.0035 + h * 0.045, t = q.range(0, TAU), x0 = x + q.sym(0.012), z0 = z + q.sym(0.012), y0 = y - 0.022, P = [[x0 - cos(t) * w, y0, z0 - sin(t) * w], [x0 + cos(t) * w, y0, z0 + sin(t) * w], [x0 + sin(a) * o, y0 + h + 0.012, z0 + cos(a) * o]], nn = norm([sin(a) * 0.35, 1, cos(a) * 0.35 + 0.12]), c = [1 + hue + 0.05, 1 + hue, 1 + hue - 0.05], K = [mix(c, 0.7), mix(c, 0.7), mix(c, 1.2)], f = P.map((v, j) => grass.v(v, K[j], nn)), r = P.map((v, j) => grass.v(v, mix(K[j], 0.92), nn)); grass.f([f[0], f[1], f[2]], 'blade'); grass.f([r[1], r[0], r[2]], 'blade'); }
+      }
+      if (moss.V.length) { moss.N.length = 0; moss.push(b, 'moss', { smooth: 60 }); } if (grass.V.length) grass.push(b, 'blade');
+    }
+  };
+};
+prop({
+  id: 'stonesoilground', name: 'Stone soil', cat: 'Grounds', style: { wonk: 0.5, wear: 0.4, tint: 0.65, grad: 0.22, edge: 0.15 },
+  params: [...SIZE(), S('pave', 'Paving', { flags: 'Flagstones', cobble: 'Cobblestones', setts: 'Cut blocks' }, 'flags'), S('kind', 'Stone', { granite: 'Gray stone', sandstone: 'Sandstone', slate: 'Slate' }, 'granite'), R('size', 'Stone size', 0.12, 1.2, 0.02, 0.4, 'm'), R('gap', 'Joint width', 0.008, 0.05, 0.002, 0.022, 'm'), R('stain', 'Stains', 0, 1, 0.05, 0.5), R('moss', 'Moss in joints', 0, 1, 0.05, 0.4), R('grass', 'Grass in joints', 0, 1, 0.05, 0.3), ...LAYERS(0.14).filter(x => x.id !== 'rock').map(x => x.id === 'soil' ? Object.assign(x, { def: 0.9 }) : x), ...PAVED().map(x => x.id === 'quoin' ? Object.assign(x, { label: 'Stone corners' }) : x)],
+  colors: Object.assign({ slab: ['Paving stone', '#96938a', 0.93], slab2: ['Second paving stone', '#7f7c75', 0.93], slab3: ['Third paving stone', '#9b8e7b', 0.93], moss: ['Moss', '#5d6334', 1], blade: ['Grass', '#75863f', 0.9] }, EARTH, { stone: ['Stones in soil', EARTH.stone[1], 0.93], stone2: ['Second stones in soil', EARTH.stone2[1], 0.93], mortar: ['Joints', '#5f5142', 1], iron: TRIM.iron, dark: TRIM.dark }),
+  looks: { earth: SOILS, pave: { cobble: { params: { size: 0.2, gap: 0.018 } }, setts: { params: { size: 0.28, gap: 0.014 } } }, kind: { sandstone: { colors: { slab: '#b09a78', slab2: '#9b8262', slab3: '#b98f6b' } }, slate: { colors: { slab: '#646b71', slab2: '#535a61', slab3: '#726d73' } } } },
+  make(b, p) { const g = plan(b, Object.assign({}, p, { rock: 0 }), b.fork()), kit = stonework(b, p, g); paved(b, p, g, kit); kit.done(); }
 });
 
 /* Bricks on a grid of square cells, each brick two cells long: [cell x, cell z, width, depth]. Every pattern repeats after 4 cells. */
@@ -321,7 +502,7 @@ const LAY = {
 prop({
   id: 'brickground', name: 'Brick ground', cat: 'Grounds', style: { wonk: 0.6, wear: 0.4, tint: 0.95, grad: 0.22, edge: 0.3 },
   params: [...SIZE(), S('pave', 'Pattern', { herring: 'Herringbone', running: 'Running bond', basket: 'Basket weave', stack: 'Stacked' }, 'herring'), R('size', 'Brick length', 0.14, 0.6, 0.02, 0.26, 'm'), R('gap', 'Joint width', 0.004, 0.03, 0.001, 0.012, 'm'), R('moss', 'Moss in joints', 0, 1, 0.05, 0.3), ...LAYERS(0.12), ...PAVED()],
-  colors: Object.assign({}, { brick: TRIM.brick, brick2: ['Second brick', '#74493e', 0.92], moss: ['Moss', '#5d6334', 1] }, EARTH, { mortar: TRIM.mortar, iron: TRIM.iron, dark: TRIM.dark }),
+  colors: Object.assign({}, { brick: TRIM.brick, brick2: BRICK2, moss: ['Moss', '#5d6334', 1] }, EARTH, { mortar: TRIM.mortar, iron: TRIM.iron, dark: TRIM.dark }),
   looks: { earth: SOILS },
   make(b, p) {
     const q = b.fork(), g = plan(b, p, q), { X, Z, H } = g, big = max(p.size, sqrt(p.l * p.d / 1400) * sqrt(2)), fit = l => max(1, round(l / (big * 2))) * 4, nx = fit(p.l), nz = fit(p.d), ax = p.l / nx, az = p.d / nz; // whole patterns fit the piece, so they go on in the next one
