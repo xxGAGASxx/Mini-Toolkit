@@ -66,11 +66,50 @@ const skin = (n, f, us, vs, holes, s, o) => {
   }));
   for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < vs.length - 1; j++) for (const p of without([at[i][j], at[i + 1][j], at[i + 1][j + 1], at[i][j + 1]], holes)) n.face(f, p, s);
 };
-/* Layer that covers a sheet only where mask(u, v) is above 0, with a ragged edge that goes down by o.edge. */
+/* Triangles of a flat convex outline that may have points in the middle of its sides. None of them is without an area. */
+const trim = P => {
+  const out = [], L = P.slice(), ar = (a, c, e) => (c[0] - a[0]) * (e[1] - a[1]) - (c[1] - a[1]) * (e[0] - a[0]);
+  while (L.length > 3) {
+    let best = -1, top = 0; L.forEach((c, i) => {
+      const a = L[(i + L.length - 1) % L.length], e = L[(i + 1) % L.length], A = ar(a, c, e); if (A < 1e-7) return;
+      const m = A / max(hypot(c[0] - a[0], c[1] - a[1]), hypot(e[0] - c[0], e[1] - c[1]), hypot(e[0] - a[0], e[1] - a[1])) ** 2; if (m <= top || L.some(p => p !== a && p !== c && p !== e && ar(a, c, p) > -1e-9 && ar(c, e, p) > -1e-9 && ar(e, a, p) > -1e-9)) return;
+      best = i; top = m;
+    });
+    if (best < 0) break; out.push([L[(best + L.length - 1) % L.length], L[best], L[(best + 1) % L.length]]); L.splice(best, 1);
+  }
+  if (L.length > 3 || ar(...L) > 1e-9) out.push(L); return out;
+};
+/* Lays the calm areas of a grid in large faces: blocks of cells that the layer covers completely and whose brightness is off by less than
+ * `loose` when only their corners are left. A face keeps the corners of its neighbors on its sides, so there are no gaps. Returns done(i, j),
+ * the cells that are taken care of. */
+const merge = (n, f, us, vs, holes, at, s, loose) => {
+  const nu = us.length, nv = vs.length, used = new Uint8Array(nu * nv), done = new Uint8Array(nu * nv), B = [], box = holes.filter(H => H.P.length !== 3), E = 1e-6;
+  const calm = (i0, i1, j0, j1) => {
+    const c = [at[i0][j0], at[i1][j0], at[i1][j1], at[i0][j1]];
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const p = at[i][j]; if (p[6] < 0) return false; const x = (us[i] - us[i0]) / (us[i1] - us[i0]), y = (vs[j] - vs[j0]) / (vs[j1] - vs[j0]); for (const k of [3, 5]) if (abs(lerp(lerp(c[0][k], c[1][k], x), lerp(c[3][k], c[2][k], x), y) - p[k]) > loose) return false; }
+    return true;
+  };
+  const walk = (i0, i1, j0, j1) => {
+    const H = box.find(H => H.lo[0] < us[i1] - E && H.hi[0] > us[i0] + E && H.lo[1] < vs[j1] - E && H.hi[1] > vs[j0] + E), one = i1 - i0 === 1 && j1 - j0 === 1;
+    if (H && H.P.length === 4 && H.lo[0] < us[i0] + E && H.hi[0] > us[i1] - E && H.lo[1] < vs[j0] + E && H.hi[1] > vs[j1] - E) return;
+    if (one || !H && calm(i0, i1, j0, j1)) { for (const i of [i0, i1]) for (const j of [j0, j1]) used[i * nv + j] = 1; if (!one) B.push([i0, i1, j0, j1]); return; }
+    const on = (l, a, c, k) => { if (H) for (let i = a + 1; i < c; i++) if (abs(l[i] - H.lo[k]) < E || abs(l[i] - H.hi[k]) < E) return i; return 0; }, a = on(us, i0, i1, 0), c = a ? 0 : on(vs, j0, j1, 1);
+    if (a || !c && i1 - i0 > 1 && (j1 - j0 === 1 || us[i1] - us[i0] > vs[j1] - vs[j0])) { const m = a || (i0 + i1) >> 1; walk(i0, m, j0, j1); walk(m, i1, j0, j1); } else { const m = c || (j0 + j1) >> 1; walk(i0, i1, j0, m); walk(i0, i1, m, j1); }
+  };
+  walk(0, nu - 1, 0, nv - 1);
+  for (const [i0, i1, j0, j1] of B) {
+    const P = [], go = (i, j) => { if (used[i * nv + j]) P.push(at[i][j]); };
+    for (let i = i0; i < i1; i++) go(i, j0); for (let j = j0; j < j1; j++) go(i1, j); for (let i = i1; i > i0; i--) go(i, j1); for (let j = j1; j > j0; j--) go(i0, j);
+    for (const p of without(P, holes)) for (const t of p.length > 4 ? trim(p) : [p]) n.face(f, t, s); for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) done[i * nv + j] = 1;
+  }
+  return (i, j) => done[i * nv + j];
+};
+/* Layer that covers a sheet only where mask(u, v) is above 0, with a ragged edge that goes down by o.edge. With o.merge, calm areas get
+ * large faces: the brightness may then be off by that much. */
 const film = (n, f, us, vs, holes, mask, s, o) => {
-  const at = us.map(u => vs.map(v => { const m = mask(u, v); return [...pt(u, v, o.d ? o.d(u, v) : o.y, o.k ? o.k(u, v) : 1), abs(m) < 1e-5 ? 1e-5 : m]; }));
+  const at = us.map(u => vs.map(v => { const m = mask(u, v); return [...pt(u, v, o.d ? o.d(u, v) : o.y, o.k ? o.k(u, v) : 1), abs(m) < 1e-5 ? 1e-5 : m]; })), done = o.merge ? merge(n, f, us, vs, holes, at, s, o.merge) : null;
   for (let i = 0; i < us.length - 1; i++) for (let j = 0; j < vs.length - 1; j++) {
-    const c = [at[i][j], at[i + 1][j], at[i + 1][j + 1], at[i][j + 1]]; if (c.every(p => p[6] < 0)) continue;
+    if (done && done(i, j)) continue; const c = [at[i][j], at[i + 1][j], at[i + 1][j + 1], at[i][j + 1]]; if (c.every(p => p[6] < 0)) continue;
     if (c.every(p => p[6] > 0)) { for (const p of without(c, holes)) n.face(f, p, s); continue; }
     for (const t of (i + j) % 2 ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 3], [1, 2, 3]]) {
       const P = keep(t.map(x => c[x]), p => p[6]); if (P.length < 3) continue; for (const p of without(P, holes)) n.face(f, p, s);
@@ -236,7 +275,7 @@ const bulb = (b, L) => {
   if (k) for (const y of [-0.28, 0, 0.28]) { const w = sqrt(1 - (y / 0.62) ** 2); b.sweep(lines(-90, 90, 30).map(a => [sin(a / DEG) * L * 0.37 * w, 0.045 + cos(a / DEG) * L * 0.36 * w, y * L * 1.6]), 0.006, 4, { mat: 'iron' }); } if (k) b.sweep(lines(-90, 90, 22).map(a => [0, 0.05 + cos(a / DEG) * L * 0.37, sin(a / DEG) * L * 0.56]), 0.006, 4, { mat: 'iron' });
 };
 /* What other places are built from. */
-PS.place = { when, pt, area, keep, hole, rect, lines, Net, skin, film, pad, cobbles, rivet, finish, cap, outside, rib, between, bulb };
+PS.place = { when, pt, area, keep, without, hole, rect, lines, Net, skin, film, pad, cobbles, rivet, finish, cap, outside, rib, between, bulb };
 
 /* ---------- tunnel ---------- */
 
