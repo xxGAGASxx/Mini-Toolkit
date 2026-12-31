@@ -1,5 +1,5 @@
 /* Grounds: modular blocks of ground cut open at the sides, with a surface (grass, concrete or bricks) on soil on rock,
- * a layer of concrete or metal on a layer of bricks, or stone on soil.
+ * a layer of concrete or metal on a layer of bricks, or stone on soil; and a block of solid rock.
  *
  * A piece is a rectangle whose sides are either finished, with the layers showing, or joined, cut flat so that the
  * next piece fits. Everything that touches a joined side (bands of soil, relief, turf) runs into a profile that does
@@ -530,6 +530,126 @@ prop({
     });
     /* True when the point lies between two bricks of the pattern and not on one. */
     function onJoint(x, z) { const u = (x + X) / ax, v = (z + Z) / az, own = (a, c) => { const i = floor(a), j = floor(c); for (let k = 0; k < 2; k++) for (let m = 0; m < 2; m++) { const r = LAY[p.pave](i - k, j + m); if (r && a >= r[0] && a < r[0] + r[2] && c >= r[1] && c < r[1] + r[3]) return r[0] + ',' + r[1]; } return ''; }, e = 0.08; return own(u - e, v) !== own(u + e, v) || own(u, v - e) !== own(u, v + e); }
+  }
+});
+
+/* ---------- solid rock ---------- */
+
+/* A block packed with rocks. Every rock is a cell of a Voronoi diagram: slabs on top, larger rocks in rows along the finished sides and
+ * jagged ones underneath, with a dark core behind the cracks between them. Two columns of cells on either side of a joined side come
+ * from a fixed pattern that looks the same after a quarter turn. So a rock that lies across the border is built whole in both pieces,
+ * and each keeps its own part of it. */
+const packed = (b, p, g) => {
+  const { q, X, Z, open, H, sd } = g, wide = sqrt(p.l * p.d / 230), s = max(p.size, wide), rs = max(p.rocks, sqrt(g.long * p.h / 230)), rag = min(p.rag, H * 0.6), gap = p.gap / 2, tall = 1.5, cells = [], fixed = (...k) => new PS.Rng(k.reduce((h, x) => (Math.imul(h, 31) + x + 7) | 0, 17) >>> 0), own = () => new PS.Rng(q.int(1, 1e9));
+  const uneven = w => Math.pow(min(w, 0.5), 2); // how much larger than its neighbor a rock may grow
+  const spin = (x, z, t) => { for (let i = 0; i < mod(t, 4); i++) [x, z] = [z, -x]; return [x, z]; }; // quarter turns, as b.group() does with t * 90 degrees
+  /* Cells of width w along one direction, from -half to half: j counts them from a joined end, k from the first free one. */
+  const axis = (half, lo, hi, w, rim) => {
+    const a = lo ? rim - half : 2 * w - half, c = hi ? half - rim : half - 2 * w, n = c - a > w * 0.4 ? max(1, round((c - a) / w)) : 0, out = [], mid = lo ? rim - half : hi ? half - rim : 0;
+    for (let j = -2; j < 2; j++) { const u = (j + 0.5) * w; if (!lo && u - half < (hi ? half - rim : 0)) out.push({ at: u - half, j }); if (!hi && u + half > (lo ? rim - half : 0)) out.push({ at: u + half, j }); }
+    for (let k = 0; k < n; k++) out.push({ at: lerp(a, c, (k + 0.5) / n), k, n }); return out;
+  };
+  const inset = min(rs * 0.42, 0.24, p.d * 0.14), rim = inset * 1.15;
+  /* A layer of cells over the whole piece. The fixed ones are looked up in the turn that puts the joined side at the high x end. */
+  const layer = (y, w, id, skip, kind) => { for (const a of axis(X, open[3], open[1], w, rim)) for (const c of axis(Z, open[2], open[0], w, rim)) {
+    const ja = a.j != null, jc = c.j != null; let t = 0, r = null; if (!ja && !jc) r = own();
+    else if (ja && jc) { let u = a.j, v = c.j; while (u >= 0 || v >= 0) { [u, v] = [v, -1 - u]; t++; } r = fixed(id, 1, u, v); }
+    else { let [u, k, n] = ja ? [a.j, c.k, c.n] : [c.j, a.n - 1 - a.k, a.n]; t = ja ? 0 : 1; if (u >= 0) { u = -1 - u; k = n - 1 - k; t += 2; } r = fixed(id, 2, u, k); }
+    const e = spin(r.sym(0.36) * w, r.sym(0.36) * w, -t), inner = !ja && !jc && a.k > 0 && a.k < a.n - 1 && c.k > 0 && c.k < c.n - 1 && (a.k + c.k) % 2 === 0; if (r.chance(skip) && inner) continue; // a slab left out makes its neighbors larger
+     cells.push({ at: [a.at + e[0], y, c.at + e[1]], t: -t, r, kind, w, big: r.sym(0.16) * uneven(w) });
+  } };
+  layer(H - 0.1, s, 1, 0.3, 'slab'); if (rag > 0.04) layer(rag * 0.7, max(s, 0.4), 2, 0, 'under');
+  const rows = max(1, round((H - rag) / (rs * tall))), rh = (H - rag) / rows;
+  for (let i = 0; i < 4; i++) { if (!open[i]) continue;
+    const L = i % 2 ? Z : X, D = i % 2 ? X : Z, put = (x, y, z, o) => { const c = spin(x, z, i); cells.push(Object.assign({ at: [c[0], y, c[1]], t: i, kind: 'wall' }, o)); };
+    for (let row = 0; row < rows; row++) { const w = rs * (row ? 1.08 : 0.8), o = { w, h: rh, top: !row, foot: row === rows - 1 }, y = H - (row + 0.5) * rh;
+      for (const a of axis(L, open[mod(i - 1, 4)], open[(i + 1) % 4], w, inset * 1.7)) { const r = a.j == null ? own() : fixed(3, row, a.j); if (a.j == null && row && !o.foot && a.k > 0 && a.k < a.n - 1 && r.chance(0.2)) continue; put(a.at + r.sym(0.34) * w, y + r.sym(0.33) * rh, D - inset, Object.assign({ r, big: r.sym(0.28) * uneven(w) }, o)); }
+      if (open[(i + 1) % 4]) { const r = own(); put(L - inset, y + r.sym(0.33) * rh, D - inset, Object.assign({ r, big: r.range(0, 0.2) * uneven(w), corner: true }, o)); }
+    }
+  }
+
+  const sides = [[2, 1, Z], [0, 1, X], [2, -1, Z], [0, -1, X]].filter((_, i) => !open[i]);
+  /* Cuts a rock off at the joined sides and closes it there. */
+  const cut = part => {
+    for (const [a, sg, lim] of sides) {
+      if (!part.V.some(v => v[a] * sg > lim)) continue; PS.slice(part, a, lim * sg); part.F = part.F.filter(f => f.v.every(i => part.V[i][a] * sg <= lim + 1e-6));
+      const rim = [...new Set(part.F.flatMap(f => f.v))].filter(i => abs(part.V[i][a] * sg - lim) < 1e-5); if (!p.close || rim.length < 3) continue;
+      const e = a ? 0 : 2, V = part.V, m = [e, 1].map(k => rim.reduce((x, i) => x + V[i][k], 0) / rim.length), ang = i => Math.atan2(V[i][1] - m[1], V[i][e] - m[0]), v = rim.sort((i, k) => ang(i) - ang(k)); if (PS.newell(V, v)[a] * sg < 0) v.reverse(); part.F.push({ v, s: part.mat, e: 0, h: 0 });
+    }
+    const map = new Map(), V = [], k = []; for (const f of part.F) f.v = f.v.map(i => { if (!map.has(i)) { map.set(i, V.length); V.push(part.V[i]); k.push(part.k[i]); } return map.get(i); }); part.V = V; part.k = k;
+    if (!part.F.length) b.parts.splice(b.parts.indexOf(part), 1);
+  };
+  /* Dust lies where people walk: away from the finished sides, in drifts. */
+  const dust = (x, z) => { const f = g.free(x, z), n = fbm(x * 0.8, 0.5, z * 0.8, sd + 70, 3) * f; return p.dust * smooth(0.12, min(0.75, p.d * 0.42), g.rim(x, z) + n * 0.3) * (0.8 + n * 0.45); };
+  const dirt = p.type === 'basalt' || p.type === 'lava' ? [1.75, 1.15, 0.42] : [0.3, 0.17, -0.05]; // it shows most on dark rock
+  const light = (part, kind) => { part.k = part.k.map((k, i) => { const [x, y, z] = part.V[i], c = typeof k === 'number' ? [k, k, k] : k; if (y > H - 0.05) { const d = clamp(dust(x, z), 0, 1) * (kind === 'slab' ? 1 : 0.5), e = kind === 'slab' ? 1 : 1.3; return [c[0] * e * (1 + d * dirt[0]), c[1] * e * (1 + d * dirt[1]), c[2] * e * (1 + d * dirt[2])]; } const e = kind === 'slab' ? 0.55 : lerp(0.72, 1.05, smooth(0, H, y)); return c.map(v => v * e); }); };
+
+  const reach = max(s, rs * tall, 0.4) * 2.6, near = 0.62, flat = 1 / tall / tall; // rocks in the sides are taller than wide: heights count for less in the diagram
+  const coarse = max(1, sqrt(cells.length * [70, 235, 760][b.detail] / 46000));
+  const on = c => c.corner ? [c.t, (c.t + 1) % 4] : [c.t], meet = (a, c) => a.kind === c.kind && (a.kind !== 'wall' || on(a).some(i => on(c).includes(i))); // rocks of two sides only share a border with the corner between them
+  for (const c of cells) {
+    if (abs(c.at[0]) > X + (open[1] && open[3] ? 0 : c.w) || abs(c.at[2]) > Z + (open[0] && open[2] ? 0 : c.w)) continue; const { r, t } = c, P = [], S = c.w * near, y = c.at[1], wall = c.kind === 'wall';
+    for (const o of cells) { if (o === c || !meet(o, c)) continue; const d = sub(o.at, c.at); if (abs(d[0]) > reach || abs(d[1]) > reach || abs(d[2]) > reach) continue; const m = [d[0], d[1] * flat, d[2]], l = hypot(...m); if (l < 1e-6) continue; const e = spin(m[0] / l, m[2] / l, -t); P.push([e[0], m[1] / l, e[1], (PS.dot(m, d) / 2 + (c.big - o.big) / 2) / l - (wall ? gap * 0.6 : gap)]); }
+    P.sort((u, v) => round((u[3] - v[3]) * 1e6) || round((u[0] - v[0]) * 1e6) || u[2] - v[2]); P.length = min(P.length, 30); // same order in both pieces, so that they build the same rock
+    const worn = r.range(0.008, 0.02); if (c.kind === 'slab') for (const v of P.slice(0, 14)) { const n = [v[0], v[1] + 1, v[2]], l = hypot(...n); P.push([n[0] / l, n[1] / l, n[2] / l, (v[3] + H - y - worn) / l]); } // worn edges
+    const plane = (n, at) => { n = norm(n); P.push([...n, PS.dot(n, at)]); }, tip = c.foot || c.kind === 'under' ? rag * r.range(0, c.kind === 'under' ? 0.75 : 0.8) : 0;
+    if (c.kind === 'slab') { plane([r.sym(0.014), 1, r.sym(0.014)], [0, H + r.sym(0.006) - y, 0]); plane([0, -1, 0], [0, H - 0.13 - y, 0]); }
+    { const e = wall ? inset * 0.3 : inset + 0.04, mine = wall ? on(c) : []; [[0, 1, Z], [1, 0, X], [0, -1, Z], [-1, 0, X]].forEach(([nx, nz, lim], i) => { if (!open[i] || mine.includes(i)) return; const v = spin(nx, nz, -t); P.push([v[0], 0, v[1], lim - e - c.at[0] * nx - c.at[2] * nz]); }); }
+    if (c.kind === 'under') plane([0, 1, 0], [0, rag + 0.05 - y, 0]);
+    if (wall) {
+      const box = PS.clipSolid(P.map(v => [v[0], v[1], v[2], v[3] / S]), 3).V.map(v => mul(v, S)); if (!box.length) continue; // how far the cell reaches, so that its sloping faces close up with the neighbors
+      const face = (nx, nz) => { // one outer side: a tilted face with sloping ones round it
+        const o = (n0, up, out) => [nx * out + nz * n0, up, nz * out - nx * n0], k = p.relief, out = inset + r.range(-0.05, 0.035) * k * min(1, rs / 0.32) - min(0.06, (H - y) * 0.03) * k, lean = k * min(1, 0.32 / rs); plane(o(r.sym(0.2) * lean, r.range(-0.2, 0.26) * lean, 1), o(0, 0, out));
+        for (let i = 0, m = 5, a0 = r.range(0, TAU); i < m; i++) { const a = a0 + (i + r.sym(0.3)) * TAU / m, e = r.range(0.35, 1) * k; const n = o(cos(a), sin(a), 0), far = max(0.02, ...box.map(v => PS.dot(v, n))), at = far * r.range(0.3, 0.72), fall = min(0.09, inset * 0.45) * e / (far - at); plane(o(cos(a) * fall, sin(a) * fall, 1), add(mul(n, at), o(0, 0, out))); }
+      };
+      face(0, 1); if (c.corner) { face(1, 0); plane([1, r.sym(0.3) * min(1, 0.4 / c.h), r.range(0.7, 1.3)], [inset * 0.82, 0, inset * 0.82]); }
+      const deep = 0.1 + (c.top ? r.range(0, 0.3) * min(s, 0.5) : 0.04), skew = c.top ? r.sym(0.4) : 0; if (c.corner) plane([-1, 0, -1], [-inset * 0.35 - c.w * 1.05, 0, inset]); else plane([skew, 0, -1], [0, 0, -deep]);
+      if (c.top) { const up = H + 0.012 + r.range(0, 0.075) * p.rim - y; const e = min(1, 0.28 / c.w); plane([r.sym(0.13) * e, 1, r.range(0, 0.2) * e], [0, up, 0]); plane([r.sym(0.4) * e, 1, r.range(0.5, 1)], [0, up - 0.004, inset * r.range(0.35, 0.8)]); }
+    }
+    if (rag > 0.04 && (c.foot || c.kind === 'under')) for (let i = 0, a0 = r.range(0, TAU); i < 3; i++) { const a = a0 + i * TAU / 3 + r.sym(0.4), e = min(r.range(0.35, 1.1), (rag + 0.04 - tip) / (c.w * 0.55)); plane([cos(a) * e, -1, sin(a) * e], [0, tip - y, 0]); } else if (c.foot) plane([0, -1, 0], [0, -y, 0]);
+    for (const v of P) v[3] /= S; if (PS.clipSolid(P, 3).F.length < 4) continue; const mat = r.chance(0.3) ? 'rock2' : 'rock', far = sides.some(([a, sg, lim]) => c.at[a] * sg > lim - c.w * 1.6);
+    let part = null; const size = wall ? 0.62 : c.kind === 'slab' ? 0.62 : 1.6;
+    b.group(c.at, [0, t * 90, 0], () => { part = N.stone(b, r, P, { size: [S, S, S], fine: size * (far ? [1, 1, 1.4][b.detail] : coarse), round: 0, rough: wall ? 0.45 : 0.3, crack: 0, chips: 0, mat, push: { smooth: wall ? 14 : 24 }, drop: far ? null : wall ? v => v.every(e => e[2] < -0.06 && (!c.corner || e[0] < -0.06) && e[1] < H - 0.06 - y) : c.kind === 'slab' ? v => v.every(e => e[1] < -0.02) : null }); });
+    for (const v of part.V) v[1] = max(0, v[1]); if (sides.length) cut(part); light(part, c.kind);
+  }
+
+  if (rag > 0.04) { // one rock reaches the floor in every piece, away from joined sides, so that all pieces stand at the same height
+    let best = null, low = 1e9; for (const x of b.parts) for (const v of x.V) { const w = g.free(v[0], v[2], 0.25), k = v[1] + (1 - w) * 9; if (k < low) { low = k; best = { x, y: v[1], w }; } }
+    if (best && best.y > 0 && best.w > 0) for (const v of best.x.V) if (v[1] < rag) v[1] = max(0, v[1] - best.y * (rag - v[1]) / (rag - best.y) * min(1, g.free(v[0], v[2], 0.25) / best.w));
+  }
+
+  // the core, seen through the cracks
+  const y0 = rag > 0.04 ? rag : 0, y1 = H - 0.045, d = inset + 0.07, x0 = open[3] ? d - X : 0.002 - X, x1 = open[1] ? X - d : X - 0.002, z0 = open[2] ? d - Z : 0.002 - Z, z1 = open[0] ? Z - d : Z - 0.002, core = p.type === 'lava' ? 'lava' : 'gap', C = [[x0, z1], [x1, z1], [x1, z0], [x0, z0]];
+  b.push(C.map(v => [v[0], y0, v[1]]).concat(C.map(v => [v[0], y1, v[1]])), [{ v: [4, 5, 6, 7] }, { v: [3, 2, 1, 0], s: 'rock' }].concat([0, 1, 2, 3].filter(i => open[i] || p.close).map(i => ({ v: [i, (i + 1) % 4, 4 + (i + 1) % 4, 4 + i], s: open[i] ? core : 'rock' }))), { mat: core, smooth: 1, shade: () => core === 'lava' ? 1 : 0.6 });
+};
+prop({
+  id: 'rockground', name: 'Rock ground', cat: 'Grounds', style: { wonk: 0.5, wear: 0.4, tint: 0.6, grad: 0.22, edge: 0 },
+  params: [PIECE, S('type', 'Type', { basalt: 'Dark volcanic rock', lava: 'Lava in the cracks', gray: 'Gray rock', red: 'Red desert rock' }, 'basalt'), R('l', 'Length', 1, 20, 0.5, 6, 'm'), R('d', 'Width', 1, 5, 0.5, 1.5, 'm'), R('h', 'Height', 0.3, 5, 0.05, 1, 'm'), R('size', 'Slab size', 0.25, 1.5, 0.05, 0.45, 'm'), only(hasSide, R('rocks', 'Rock size in the sides', 0.18, 1, 0.02, 0.32, 'm')), R('gap', 'Crack width', 0.004, 0.05, 0.002, 0.012, 'm'), only(hasSide, R('relief', 'Wall relief', 0, 1.5, 0.05, 1)), only(hasSide, R('rim', 'Raised rim', 0, 1, 0.05, 0.5)), R('rag', 'Jagged underside', 0, 1, 0.02, 0.24, 'm'), R('dust', 'Dust', 0, 1, 0.05, 0.6), R('boulders', 'Boulders', 0, 24, 1, 9), S('where', 'Boulder places', { back: 'Along the back', both: 'Along front and back', all: 'Anywhere' }, 'back'), R('pebbles', 'Pebbles', 0, 1, 0.05, 0.5), CLOSE()],
+  colors: { rock: ['Rock', '#383b41', 0.9], rock2: ['Second rock', '#303339', 0.9], stone: ['Boulders', '#464a51', 0.88], stone2: ['Second boulders', '#3c4047', 0.88], gap: ['Cracks', '#0e0f12', 1], lava: ['Lava', '#ff6a1c', 0.6, 0, 1.4] },
+  looks: { type: {
+    lava: { colors: { rock: '#3f3e42', rock2: '#37363a', stone: '#47464b', stone2: '#3d3c41' }, params: { gap: 0.034, dust: 0 } },
+    gray: { colors: { rock: '#74756f', rock2: '#686864', stone: '#7f807c', stone2: '#72726d', gap: '#36332e' }, params: { dust: 0.6 } },
+    red: { colors: { rock: '#7d5c4b', rock2: '#6f5042', stone: '#876654', stone2: '#785747', gap: '#2c1c16' }, params: { dust: 0.6 } }
+  } },
+  shows: (slot, p) => slot === 'lava' ? p.type === 'lava' : slot === 'gap' ? p.type !== 'lava' : true,
+  make(b, p) {
+    const q = b.fork(), g = plan(b, Object.assign({}, p, { rock: 0, soil: 0, top: p.h, bands: 1 }), q), { X, Z, open, H } = g; packed(b, p, g);
+
+    // boulders in groups of three, a large one and two that lean on it, with pebbles round them
+    const got = [], line = (p.where === 'all' ? [] : p.where === 'both' ? [2, 0] : [2]).filter(i => open[i]), ok = (x, z, e, k) => abs(x) < X - e && abs(z) < Z - e && !got.some(o => hypot(x - o[0], z - o[1]) < (o[2] + e) * k), k0 = min(1, p.d / 1.5), groups = max(1, ceil(p.boulders / 3));
+    for (let i = 0; i < p.boulders; i++) {
+      const lead = i % 3 === 0, e = k0 * (lead ? q.range(0.19, 0.27) : q.range(0.08, 0.17)), on = got[got.length - 1], pl = N.cuts(q, 14, 0.35).concat([[0, 1, 0, q.range(0.62, 0.85)], [0, -1, 0, 0.25]]), hh = q.range(0.95, 1.35), turn = q.range(0, 360), mat = q.chance(0.3) ? 'stone2' : 'stone'; let x = 0, z = 0, fit = false;
+      for (let t = 0; t < 16 && !fit; t++) {
+        if (!lead && on && t < 9) { const o = got[got.length - (i % 3 === 2 && got.length > 1 ? 2 : 1)], a = q.range(0, TAU), far = (o[2] + e) * q.range(0.95, 1.25); x = o[0] + cos(a) * far * 1.1; z = o[1] + sin(a) * far * 0.6; }
+        else { x = -X + p.l * ((floor(i / 3) + 0.5 + q.sym(0.42)) / groups); if (line.length) { const m = line[floor(i / 3) % line.length]; z = (m ? -1 : 1) * (Z - e - q.range(0.02, 0.12)); } else z = q.range(-Z, Z); }
+        fit = ok(x, z, e, 0.92);
+      }
+      if (!fit) continue; got.push([x, z, e]); b.group([x, H - e * 0.06, z], [q.sym(5), turn, q.sym(5)], () => N.stone(b, q, pl, { size: [e * 1.08, e * hh, e * 0.95], fine: lead ? 0.5 : 0.8, round: 0.04, rough: 0.6, crack: 0.25, chips: 4, mat }));
+    }
+    for (let i = 0, n = round(min(p.l * 9, 90) * p.pebbles); i < n; i++) {
+      const e = q.range(0.018, 0.05) * (i % 6 ? 1 : 1.5), o = got.length && i % 3 ? got[i % got.length] : null, a = q.range(0, TAU), far = o ? o[2] + e + q.range(0, 0.22) : 0, m = line.length ? line[i % line.length] : -1, x = o ? o[0] + cos(a) * far : q.range(-X, X), z = o ? o[1] + sin(a) * far : m < 0 ? q.range(-Z, Z) : (m ? -1 : 1) * (Z - 0.05 - abs(q.sym(1) * q.next()) * p.d * 0.8), pl = N.cuts(q, 9, 0.6), turn = q.range(0, 360), mat = q.chance(0.35) ? 'stone2' : 'stone';
+      if (ok(x, z, e + 0.03, 0.95)) b.group([x, H + e * 0.25, z], [q.sym(15), turn, q.sym(15)], () => N.stone(b, q, pl, { size: [e * 1.15, e * 0.75, e], fine: 1.6, round: 0, rough: 0.5, chips: 0, mat }));
+    }
   }
 });
 })();
