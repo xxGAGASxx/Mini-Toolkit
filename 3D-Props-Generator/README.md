@@ -100,6 +100,8 @@ user has not touched follow the choice:
 looks: { type: { birch: { colors: { bark: '#c4beb3' }, params: { h: 8 } } } }
 ```
 
+When the types use different colors, `shows: (slot, p) => ...` hides the ones the picked type does not have.
+
 Raise `rev` when a prop is redesigned, so that settings saved for the old version are dropped.
 
 Any part can take `shade`, a brightness per vertex (a list, or a function of the position) for hollows and

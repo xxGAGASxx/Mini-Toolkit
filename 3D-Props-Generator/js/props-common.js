@@ -7,6 +7,7 @@
  *   style   optional overrides of the default style sliders
  *   looks   optional { paramId: { value: { colors: { slot: '#hex' }, params: { id: number } } } }: defaults that
  *           change with the value of a select, such as the species of a tree
+ *   shows   optional (slot, p) => boolean: hides the colors that the type picked in a select with looks does not use
  *   rev     optional number; raise it when a prop is redesigned, so that settings saved for the old one are dropped
  *   make(b, p)  adds parts to the Builder b using parameter values p
  */
