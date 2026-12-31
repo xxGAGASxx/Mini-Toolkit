@@ -589,55 +589,72 @@ function build(def, state) {
   const parts = b.parts;
   if (b.cull) cullHidden(parts);
 
-  let Y0 = 1e9, Y1 = -1e9;
   const nodeM = []; for (const n of b.nodes) { const m = n.at ? xform(n.at, n.rot) : null; nodeM.push(n.up ? matMul(nodeM[n.up], m) : m); }
   const posed = p => nodeM[p.node] ? p.V.map(v => apply(nodeM[p.node], v)) : p.V;
-  for (const p of parts) for (const v of posed(p)) { Y0 = min(Y0, v[1]); Y1 = max(Y1, v[1]); }
-  const H = Y1 - Y0 || 1;
+  const L = [1e9, 1e9, 1e9], T = [-1e9, -1e9, -1e9]; // bounds before deforming
+  for (const p of parts) for (const v of posed(p)) for (let i = 0; i < 3; i++) { L[i] = min(L[i], v[i]); T[i] = max(T[i], v[i]); }
+  const Y0 = L[1], H = T[1] - Y0 || 1;
+  /* The deformers run along axis A (0 x, 1 y, 2 z); U and W span the cross-section, with U, A, W right-handed.
+   * Twist is measured from the base along y and from the middle along x and z. pin is the spot (0..1) that the bend leaves in place.
+   * A prop whose base may have moved is set back on the ground afterwards. */
+  const A = g.axis === 'x' ? 0 : g.axis === 'z' ? 2 : 1, U = (A + 2) % 3, W = (A + 1) % 3, flat = A !== 1, still = flat ? 0.5 : 0;
+  const pin = { left: 0, center: 0.5, right: 1 }[flat ? g.bendPivot : g.bendPivotY];
+  const A0 = L[A], span = T[A] - A0 || 1, mid = [0, flat ? Y0 + H / 2 : 0, 0], at = v => clamp((v[A] - A0) / span, 0, 1);
   const curved = abs(g.bulge) > 0.005 || abs(g.twist) > 0.5 || abs(g.bend) > 0.5, slices = [6, 8, 12][g.detail];
-  const shape = (x, z, t) => { // taper, bulge and twist at height t (0..1)
+  const shape = (v, t) => { // taper, bulge and twist at t (0..1) along the axis, as cross-section coordinates
     const k = 1 + g.taper * (t - 0.5) * 2 + g.bulge * (1 - (2 * t - 1) * (2 * t - 1));
-    const a = g.twist * RAD * t; x *= k; z *= k;
-    return [x * cos(a) + z * sin(a), -x * sin(a) + z * cos(a)];
+    const a = g.twist * RAD * (t - still), u = (v[U] - mid[U]) * k, w = (v[W] - mid[W]) * k;
+    const q = [u * cos(a) + w * sin(a), -u * sin(a) + w * cos(a)];
+    if (flat) q[U === 1 ? 0 : 1] += H / 2 * (k - 1); // thinner and thicker sections keep standing on the ground
+    return q;
   };
-  // Bend rolls the height into an arc. The base stays put; the top leans toward the bend direction.
-  const dx = sin(g.bendDir * RAD) * (g.bend < 0 ? -1 : 1), dz = cos(g.bendDir * RAD) * (g.bend < 0 ? -1 : 1);
+  // Bend rolls the axis into an arc whose free ends lean toward the bend direction. 0 degrees is +z along y, and up along x and z.
+  const dir = (A === 2 ? 90 - g.bendDir : g.bendDir) * RAD, du = sin(dir) * (g.bend < 0 ? -1 : 1), dw = cos(dir) * (g.bend < 0 ? -1 : 1);
   let bend = abs(g.bend) > 0.5 ? abs(g.bend) * RAD : 0, bendLimit = 0;
-  if (bend) { // a prop wider than the arc's radius would fold through itself
-    let reach = 1e-6; for (const p of parts) for (const v of posed(p)) { const q = shape(v[0], v[2], clamp((v[1] - Y0) / H, 0, 1)); reach = max(reach, q[0] * dx + q[1] * dz); }
-    const top = 0.85 * H / reach; if (bend > top) { bend = top; bendLimit = top / RAD; }
+  if (bend) { // a prop thicker than the arc's radius would fold through itself
+    let reach = 1e-6; for (const p of parts) for (const v of posed(p)) { const q = shape(v, at(v)); reach = max(reach, q[0] * du + q[1] * dw); }
+    const top = 0.85 * span / reach; if (bend > top) { bend = top; bendLimit = top / RAD; }
   }
-  const curve = (x, z, t) => {
-    const q = shape(x, z, t); if (!bend) return [q[0], Y0 + H * t, q[1]];
-    const R = H / bend, u = q[0] * dx + q[1] * dz, a = bend * t, move = R - (R - u) * cos(a) - u;
-    return [q[0] + dx * move, Y0 + (R - u) * sin(a), q[1] + dz * move];
+  const curve = (v, t) => {
+    const q = shape(v, t), r = [0, 0, 0]; let move = 0; r[A] = A0 + span * t;
+    if (bend) { const R = span / bend, u = q[0] * du + q[1] * dw, a = bend * (t - pin); move = R - (R - u) * cos(a) - u; r[A] = A0 + span * pin + (R - u) * sin(a); }
+    r[U] = mid[U] + q[0] + du * move; r[W] = mid[W] + q[1] + dw * move; return r;
   };
   // Straight between slices, so painted marks stay on the faceted surface under them.
   const deform = v => {
-    const t = clamp((v[1] - Y0) / H, 0, 1); if (!curved) return curve(v[0], v[2], t);
-    const i = min(floor(t * slices), slices - 1), f = t * slices - i, a = curve(v[0], v[2], i / slices), b = curve(v[0], v[2], (i + 1) / slices);
+    const t = at(v); if (!curved) return curve(v, t);
+    const i = min(floor(t * slices), slices - 1), f = t * slices - i, a = curve(v, i / slices), b = curve(v, (i + 1) / slices);
     return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
   };
   const bent = curved || abs(g.taper) > 0.002;
+  // A bent prop keeps its pivot on the prop itself, under the same spot as before, not at the center of its new bounds.
+  let foot = b.foot ? [b.foot[0], Y0, b.foot[1]] : bend ? [(L[0] + T[0]) / 2, Y0, (L[2] + T[2]) / 2] : null;
+  if (foot) { if (flat && bend && !b.foot) foot[1] = mid[1]; foot = deform(foot); foot[1] = Y0; }
 
   // Moving parts are deformed in their posed place, then taken back to pivot space.
   const slots = {}, nodes = b.nodes.map(n => ({ name: n.name, at: n.at || [0, 0, 0], rot: n.rot || [0, 0, 0], faces: [] }));
   b.nodes.forEach((n, i) => { if (n.up) { nodes[i].up = nodes[n.up]; nodes[i].m = nodeM[i]; } });
   const lin = {};
   for (const s in def.colors) lin[s] = hexLin(state.colors[s] || def.colors[s][1]);
-  // A bent prop keeps its pivot under its base instead of under its leaning middle.
-  let foot = null; if (b.foot) { const q = shape(b.foot[0], b.foot[1], 0); foot = [q[0], Y0, q[1]]; } else if (bend) { const l = [1e9, 1e9], h = [-1e9, -1e9]; for (const p of parts) for (const v of posed(p)) [v[0], v[2]].forEach((x, i) => { l[i] = min(l[i], x); h[i] = max(h[i], x); }); const q = shape((l[0] + h[0]) / 2, (l[1] + h[1]) / 2, 0); foot = [q[0], Y0, q[1]]; }
+  if (bent) {
+    let low = 1e9;
+    for (const p of parts) {
+      const M = nodeM[p.node]; if (M) p.V = p.V.map(v => apply(M, v));
+      if (curved) for (let i = 1; i < slices; i++) slice(p, A, A0 + span * i / slices);
+      if (p.nrm) p.nrm = p.nrm.map((n, i) => norm(sub(deform(add(p.V[i], mul(n, span * 1e-3))), deform(p.V[i]))));
+      p.V = p.V.map(deform); for (const f of p.F) if (!f.h) for (const i of f.v) low = min(low, p.V[i][1]);
+      if (M) p.V = p.V.map(v => invApply(M, v));
+    }
+    const lift = flat || (bend && pin) ? Y0 - low : 0;
+    if (abs(lift) > 1e-9) { // moving parts are lifted together with their pivots
+      for (const p of parts) if (!nodeM[p.node]) p.V = p.V.map(v => [v[0], v[1] + lift, v[2]]);
+      nodeM.forEach((m, i) => { if (!m) return; const k = m.slice(); k[7] += lift; nodeM[i] = k; if (nodes[i].up) nodes[i].m = k; else nodes[i].at = add(nodes[i].at, [0, lift, 0]); });
+    }
+  }
   let tris = 0; const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], cloud = [];
   const top = [1.06, 1.03, 0.97], bot = [0.52, 0.5, 0.66];
   parts.forEach((p, pi) => {
     const M = nodeM[p.node];
-    if (bent) {
-      if (M) p.V = p.V.map(v => apply(M, v));
-      if (curved) for (let i = 1; i < slices; i++) slice(p, 1, Y0 + H * i / slices);
-      if (p.nrm) p.nrm = p.nrm.map((n, i) => norm(sub(deform(add(p.V[i], mul(n, H * 1e-3))), deform(p.V[i]))));
-      p.V = p.V.map(deform);
-      if (M) p.V = p.V.map(v => invApply(M, v));
-    }
     const N = cornerNormals(p), world = M ? p.V.map(v => apply(M, v)) : p.V;
     p.F.forEach((f, i) => {
       if (f.h) return;

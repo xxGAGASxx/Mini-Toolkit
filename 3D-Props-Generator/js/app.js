@@ -104,6 +104,8 @@ const pShape = () => {
 const SHADE = [['grad', 'Ground shade', 0, 1, 0.05], ['tint', 'Part variation', 0, 1, 0.05], ['edge', 'Edge highlight', 0, 1, 0.05]];
 const DEF = [['bend', 'Bend', -120, 120, 1, '°'], ['bendDir', 'Bend direction', 0, 360, 5, '°'], ['twist', 'Twist', -90, 90, 1, '°'], ['taper', 'Taper', -0.4, 0.4, 0.01], ['bulge', 'Bulge', -0.35, 0.35, 0.01]];
 const MESH = [['soft', 'Edge softness', 0, 2, 0.05], ['chips', 'Chips'], ['cracks', 'Cracks'], ['cull', 'Remove hidden faces']];
+/* Per deform axis: a hint, and the names of the spots a bend can leave in place. Along y the choice is kept apart, as it starts at the bottom. */
+const AXIS = { x: ['Along the width. Bend direction 0° is up.', { left: 'Left', center: 'Center', right: 'Right' }], y: ['Along the height. Bend direction 0° is to the front.', { left: 'Bottom', center: 'Center', right: 'Top' }], z: ['Along the depth. Bend direction 0° is up.', { left: 'Back', center: 'Center', right: 'Front' }] };
 /* Switches that only show on props that can use them, with the flag the built model reports. */
 const ONLY = { chips: 'canChip', cracks: 'canCrack' };
 /* Rows for settings kept in S.style: a slider when the entry has a range, otherwise a switch. */
@@ -115,11 +117,14 @@ const pDeform = () => {
   const base = Object.assign({}, PS.STYLE, defOf(S.id).style);
   const kids = DEF.map(([id, label, min, max, step, unit]) => range({ id: 's-' + id, label, min, max, step, unit, def: base[id] }, () => S.style[id], v => { S.style[id] = v; }));
   kids.splice(2, 0, el('p', { className: 'hint', id: 'bend-note', hidden: true }));
-  kids.push(el('button', { className: 'plain', textContent: 'Reset deform', onclick: () => { for (const d of DEF) S.style[d[0]] = base[d[0]]; rebuild(); pDeform(); limits(); commit(); } }));
+  const [hint, spots] = AXIS[S.style.axis], key = S.style.axis === 'y' ? 'bendPivotY' : 'bendPivot', group = label => { const g = el('div', { className: 'seg' }); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', label); return g; };
+  kids.splice(3, 0, el('div', { className: 'row' }, el('span', { textContent: 'Bend pivot' }), seg(group('Bend pivot'), 'bend-pivot', spots, () => S.style[key], v => { S.style[key] = v; rebuild(); commit(); })));
+  kids.unshift(el('div', { className: 'group', textContent: 'Axis' }), seg(group('Axis'), 'deform-axis', { x: 'X', y: 'Y', z: 'Z' }, () => S.style.axis, v => { S.style.axis = v; rebuild(); pDeform(); limits(); $('deform-axis-' + v).focus(); commit(); }), el('p', { className: 'hint', textContent: hint }));
+  kids.push(el('button', { className: 'plain', textContent: 'Reset deform', onclick: () => { for (const k of ['axis', 'bendPivot', 'bendPivotY']) S.style[k] = base[k]; for (const d of DEF) S.style[d[0]] = base[d[0]]; rebuild(); pDeform(); limits(); commit(); } }));
   $('p-deform').replaceChildren(...kids);
 };
 /* Notes under sliders whose value is held back by the prop's proportions. */
-const limits = () => { if (!model) return; for (const k in ONLY) { const c = $('c-s-' + k); if (c) c.closest('.row').hidden = !model[ONLY[k]]; } for (const [id, v, why] of [['bend-note', model.bendLimit, 'This prop is too wide to bend further in this direction.'], ['arc-note', model.arcLimit, 'Make it longer or thinner to curve it further.']]) { const n = $(id); if (n) { n.hidden = !v; n.textContent = 'Held at ' + Math.floor(v) + '°. ' + why; } } };
+const limits = () => { if (!model) return; for (const k in ONLY) { const c = $('c-s-' + k); if (c) c.closest('.row').hidden = !model[ONLY[k]]; } for (const [id, v, why] of [['bend-note', model.bendLimit, 'This prop is too thick to bend further in this direction.'], ['arc-note', model.arcLimit, 'Make it longer or thinner to curve it further.']]) { const n = $(id); if (n) { n.hidden = !v; n.textContent = 'Held at ' + Math.floor(v) + '°. ' + why; } } };
 
 /* Color moods work on the prop's original palette */
 const hsl = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return [0, 0, l]; return [(mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) / 6, d / (l > 0.5 ? 2 - mx - mn : mx + mn), l]; };

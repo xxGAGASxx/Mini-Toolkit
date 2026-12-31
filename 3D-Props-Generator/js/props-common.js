@@ -85,7 +85,7 @@ PS.loft = (b, rings, o) => {
 /* Upright or lying pose for hand-held things built along +y with their front on +z. */
 PS.POSE = PS.S('pose', 'Pose', { up: 'Upright', lie: 'Lying' }, 'up');
 PS.pose = (b, p, fn) => { if (p.pose === 'lie') b.group([0, 0, 0], [-90, 0, 0], fn); else fn(); PS.drop(b); };
-PS.STYLE = { detail: 1, soft: 1, wonk: 0.5, wear: 0.35, taper: 0, bulge: 0, twist: 0, bend: 0, bendDir: 90, grad: 0.45, tint: 0.5, edge: 0.3, cull: true, chips: true, cracks: true };
+PS.STYLE = { detail: 1, soft: 1, wonk: 0.5, wear: 0.35, axis: 'y', taper: 0, bulge: 0, twist: 0, bend: 0, bendDir: 90, bendPivot: 'center', bendPivotY: 'left', grad: 0.45, tint: 0.5, edge: 0.3, cull: true, chips: true, cracks: true };
 PS.prop = def => { PS.props.push(def); };
 /* Default colors and parameters of a prop, given the parameter values that decide its looks. */
 PS.defaults = (d, params) => {
