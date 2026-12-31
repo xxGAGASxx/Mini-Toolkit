@@ -24,7 +24,8 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/props-stairs.js` | The stairs and the catwalk platform, which share their steps and railings |
 | `js/props-railway.js` | The railway: rails, sleepers and gravel laid along straight or curved lines, a switch and a crossing |
 | `js/facade-kit.js` | Pieces of weathered buildings: walls with real openings in brick, plaster or corrugated sheet, sheet roofs, worn concrete, windows, boards, doors, dirt and rust (`PS.facade`) |
-| `js/props-workshops.js` | The weathered buildings: garage row, loading shed, boarded-up building, workshop garage, corner workshop and factory hall |
+| `js/props-panelfence.js` | The concrete panel fence: precast panels in heavy blocks, laid from node to node, with barbed wire |
+| `js/props-workshops.js` | The weathered buildings: garage row, loading shed, boarded-up building, workshop garage, corner workshop, factory hall and brick depot |
 | `js/vehicle-kit.js` | Pieces the Vehicles props are built from: body shell with wheel arches, windows and lettering that follow the body, wheels, lamps, truck frame (`PS.vehicle`) |
 | `js/export-glb.js` | glTF 2.0 binary writer |
 | `js/export-fbx.js` | FBX 7.4 binary writer |
@@ -80,12 +81,16 @@ Catwalk platforms join end to end when their width, deck height and railing agre
 the ends without a way up; nothing sticks out of an open end. The base pivot is the middle of the main walkway, so pieces snap
 to a grid.
 
+The concrete panel fence is laid from node to node, so its corners, arcs and rings are made of flat panels; an arc of 360° with four
+panels is a square yard. Pieces join end to end when their panel, block and wire settings agree: set Ends to "One open, to join" for
+each piece but the last. The base pivot is the middle of the line of the panels; the arms with the wire lean out over it.
+
 Railway pieces join end to end when their gauge, rails, sleepers and bed agree. The far end of a switch fits a straight piece with
 two tracks and the same track spacing. The base pivot is the middle of the main track. A switch or crossing that is too short for
 its tracks is built longer than the Length setting.
 
 The gates of the garage row, corner workshop and factory hall swing open on their hinges and have a room behind them; they can be
-exported as separate objects. All other doors and windows are shut. These buildings have no floor plan inside, so they are
+exported as separate objects. All other doors and windows are shut. The rolling doors of the brick depot can be raised and show a plain room each. These buildings have no floor plan inside, so they are
 for walking past, not into; only the loading shed shows its hall when the rolling door is up.
 
 A select can bring its own defaults, as the species of a tree does. List them in `looks`; settings the

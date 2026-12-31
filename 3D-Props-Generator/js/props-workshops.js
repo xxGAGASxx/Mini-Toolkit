@@ -1,4 +1,4 @@
-/* Weathered buildings: garage row, loading shed, boarded-up building, workshop garage, corner workshop, factory hall.
+/* Weathered buildings: garage row, loading shed, boarded-up building, workshop garage, corner workshop, factory hall, brick depot.
  * Built from facade-kit.js (PS.facade). Unlike the buildings in props-buildings.js their doors and windows lie in real openings,
  * and gates that swing open have a room behind them. Front faces +z. */
 (function () {
@@ -261,6 +261,103 @@ prop({
       const n = new Net(), L = W.y1 - W.y0, X = W.x1 - W.x0, rows = max(2, round(L / max(0.62, X * L / [90, 420, 900][b.detail]))), c = L / rows; for (let i = 0; i < rows; i++) { let x = W.x0 - q.range(0, 1.6); while (x < W.x1) { const g = q.range(1.6, 3.4) * max(1, c / 0.75), a = max(W.x0, x), z = min(W.x1, x + g); x += g; if (z - a < 0.05) continue; const t = q.range(0.88, 1.1), f = v => fbm(v[0] * 0.4, v[1] * 0.6, side, sd + 51, 3); const Y0 = W.y0 + c * i, Y1 = Y0 + c, m = max(1, round((z - a) / 0.9)); for (let j = 0; j < m; j++) { const u0 = lerp(a, z, j / m) + (j ? 0 : 0.012), u1 = lerp(a, z, (j + 1) / m) - (j < m - 1 ? 0 : 0.012), k = v => { const e = t * (1 + f(v) * 0.16 * p.worn * 2) * (v[1] > Y1 - 0.01 ? 0.82 : 1); return [e, e * 0.99, e * 0.97]; }; const T = 0.026, P = [[u0, Y0], [u1, Y0], [u1, Y1], [u0, Y1]].map((v, r) => pt(v[0], v[1], r < 2 ? T : 0.008, k(v))); n.face(F.FLAT, P, 'roof'); const low = r => pt(P[r][0], P[r][1], 0, times(k(P[r]), 0.45)); n.face(F.FLAT, [low(0), low(1), P[1], P[0]], 'roof', 1); } } }
       for (const [x, e] of [[W.x0, -1], [W.x1, 1]]) { const f = [[x, W.y0, 0], [x, W.y1, 0], [x, W.y1, 0.012], [x, W.y0, 0.02]].map(v => pt(...v, 0.6)); n.face(F.FLAT, e > 0 ? f : f.reverse(), 'roof'); } n.out(b, 'roof', { smooth: 10 });
     }));
+  }
+});
+
+/* ---------- brick depot ---------- */
+/* Glazed ridge on a flat roof, centered on the origin. Its ridge runs along x, l long and w wide. */
+const skylight = (b, q, l, w, rise) => {
+  const c = 0.16, n = max(2, round(l / 0.72)), a = l / n, run = w / 2, k = b.detail ? 0.012 : 0; b.box(l + 0.1, c, w + 0.1, { at: [0, c / 2, 0], mat: 'sky', bev: k });
+  for (const r of [0, 180]) b.group([0, 0, 0], [0, r, 0], () => slope(b, c, run, run, rise, L => {
+    const net = new Net(); for (let i = 0; i < n; i++) { const t = q.range(0.8, 1.15), x = -l / 2 + a * i; net.face(F.FLAT, rect(x, x + a, 0, L).map(v => pt(v[0], v[1], 0, t * (v[1] ? 1.12 : 0.8)))  , 'glass'); } net.out(b, 'glass');
+    for (let i = 0; i <= n; i++) b.box(i % n ? 0.045 : 0.08, L, 0.05, { at: [-l / 2 + a * i + (i ? i === n ? -0.04 : 0 : 0.04), L / 2, 0.018], mat: 'sky', bev: 0 }); b.box(l, 0.08, 0.055, { at: [0, 0.04, 0.02], mat: 'sky', bev: 0 }); b.box(l, 0.08, 0.055, { at: [0, L - 0.035, 0.02], mat: 'sky', bev: 0 });
+  }));
+  for (const e of [1, -1]) b.group([e * (l / 2 - 0.005), c, 0], [0, e * 90, 0], () => b.decal([[-run, 0], [run, 0], [0, rise]], { mat: 'sky', shade: () => 1.5 }));
+};
+/* Ventilation unit of w x h x d on a flat roof: panels, a lid with a fan under a grille and louvres on two sides. */
+const roofUnit = (b, q, w, h, d, worn) => {
+  for (const e of [1, -1]) b.box(w - 0.2, 0.1, 0.12, { at: [0, 0.05, e * (d / 2 - 0.2)], mat: 'metal', bev: 0 }); mass(b, q, w, h - 0.1, d, { at: [0, 0.1, 0], slot: 'unit', bev: 0.015, worn: worn * 1.2, step: 0.4 }); mass(b, q, w + 0.12, 0.08, d + 0.12, { at: [0, h - 0.02, 0], slot: 'unit', bev: 0.015, worn });
+  const louvre = (L, x, W) => { const H = h * 0.5, y = h * 0.56, n = [4, 8, 11][b.detail]; PS.quad(b, W, H, { at: [x, y, 0.004], mat: 'dark' }); for (let i = 0; i < n; i++) b.box(W, H / n * 0.75, 0.012, { at: [x, y - H / 2 + H * (i + 0.5) / n, 0.022], rot: [-32, 0, 0], mat: 'unit', tint: -0.4, bev: 0 }); for (const e of [1, -1]) { b.box(0.045, H + 0.09, 0.045, { at: [x + e * W / 2, y, 0.02], mat: 'unit', bev: 0 }); b.box(W, 0.045, 0.045, { at: [x, y + e * H / 2, 0.02], mat: 'unit', bev: 0 }); } };
+  const seams = (L, m) => { for (let i = 1; i < m; i++) PS.quad(b, 0.016, h - 0.16, { at: [L * (i / m - 0.5), h / 2 + 0.04, 0.004], mat: 'dark' }); };
+  for (const [side, L] of [['front', w], ['right', d], ['back', w], ['left', d]]) face(b, side, w, d, () => { const m = max(2, round(L / 0.95)); seams(L, m); if (side === 'right' || side === 'front') louvre(L, side === 'front' ? L * (0.5 - 0.5 / m) : 0, side === 'front' ? L / m - 0.2 : min(L / m - 0.12, 0.9)); else if (b.detail) for (let i = 0; i < m; i++) b.box(0.03, 0.12, 0.03, { at: [L * ((i + 0.85) / m - 0.5), h * 0.55, 0.015], mat: 'metal', bev: 0 }); });
+  const a = min(w, d) * 0.62, y = h + 0.06, n = b.seg(14, 8); b.tube(a / 2 + 0.05, a / 2, 0.12, n, { at: [0, y + 0.05, 0], mat: 'unit', tint: -0.5, bev: 0 }); b.cyl(a / 2, 0.03, n, { at: [0, y + 0.02, 0], mat: 'dark', bev: 0 }); for (let i = 0; i < 4; i++) b.box(a, 0.012, 0.03, { at: [0, y + 0.1, 0], rot: [0, i * 45, 0], mat: 'metal', bev: 0 }); b.cyl(0.08, 0.05, 8, { at: [0, y + 0.09, 0], mat: 'metal', bev: 0 });
+};
+prop({
+  id: 'brickdepot', name: 'Brick depot', cat: 'Buildings', style: LOOK,
+  params: [R('nx', 'Bays, front', 2, 10, 1, 5), R('nz', 'Bays, side', 1, 5, 1, 2), R('bw', 'Bay width, front', 3, 6.5, 0.1, 4.2, 'm'), R('bd', 'Bay width, side', 3, 6.5, 0.1, 4.6, 'm'), R('floors', 'Floors', 1, 4, 1, 2), R('fh', 'Floor height', 3, 5, 0.1, 3.6, 'm'), R('ph', 'Roof edge height', 0.15, 1.2, 0.05, 0.35, 'm'), R('pt', 'Pillar depth', 0.06, 0.4, 0.02, 0.2, 'm'), R('base', 'Base height', 0.1, 1, 0.05, 0.3, 'm'),
+    R('gates', 'Rolling doors', 0, 10, 1, 3), when(R('gw', 'Rolling door width', 1.6, 5.5, 0.1, 3.1, 'm'), p => p.gates > 0), when(R('gh', 'Rolling door height', 2, 4.4, 0.1, 2.8, 'm'), p => p.gates > 0), when(R('lift', 'Doors raised', 0, 1, 0.05, 0), p => p.gates > 0), when(T('awn', 'Awning', true), p => p.gates > 0), when(R('ad', 'Awning depth', 0.6, 3, 0.1, 1.6, 'm'), p => p.gates > 0 && p.awn), T('door', 'Door and sign', true),
+    S('win', 'Window sizes', { mixed: 'Wide and narrow', wide: 'Wide', narrow: 'Narrow pairs' }, 'mixed'), S('glass', 'Windows', GLASS, 'whole'), T('low', 'Ground windows all round', false), R('sky', 'Skylights', 0, 10, 1, 3), T('unit', 'Roof unit', true), T('pipes', 'Rain pipes at the back', true), BRICK(0.36), RUSTY(0.2), WORN(0.5)],
+  colors: colors('brick brick2 mortar base roof wood woodDark sheet door frame steel glass metal dark inside sign ink', { brick: ['Bricks', '#7d7063', 0.92], brick2: ['Second bricks', '#6e6156', 0.92], mortar: ['Mortar', '#655b51', 1], base: ['Concrete', '#aba697', 0.95], roof: ['Roof felt', '#83847e', 0.95], sheet: ['Awning', '#a59f90', 0.65, 0.25], gate: ['Rolling doors', '#91887a', 0.65, 0.2], door: ['Door', '#74797a', 0.6, 0.2], frame: ['Door frame', '#8e908b', 0.65, 0.15], steel: ['Window frames', '#c4c6c1', 0.6, 0.1], glass: ['Window glass', '#46525a', 0.2, 0.2], sky: ['Skylight frames', '#34393b', 0.55, 0.4], unit: ['Roof unit', '#77756a', 0.6, 0.25], sign: ['Sign', '#ded8d6', 0.6], ink: ['Print', '#6a4a72', 0.8] }),
+  make(b, p) {
+    const { nx, nz, bw, bd, fh, floors, pt: out } = p, q = b.fork(1), sd = q.int(1, 9999), w = nx * bw, d = nz * bd, H = floors * fh, pw = 0.62, cq = 0.74, ov = 0.08, cope = 0.32, deep = 0.17, roofY = H + cope - p.ph, rust = ratio(RUST, C.sheet[1]), low = min(p.base, 0.9);
+    const size = max(p.size, Math.sqrt(2 * (w + d) * H * 0.95 / ([700, 5400, 5400][b.detail] * 0.36))), coarse = clamp(Math.sqrt(floors * 2 * (nx + nz) / 20), 1, 1.7), worn = p.worn;
+    const gates = min(p.gates, nx - (p.door ? 1 : 0)), g0 = gates >= nx ? 0 : max(p.door ? 1 : 0, floor((nx - gates) / 2)), gh = min(p.gh, fh - 0.65), foot = min(0.08, low);
+    // concrete that lies along a wall or round a pillar, with its underside
+    const band = (W, h, D, x, y, z, o) => { mass(b, q, W, h, D, Object.assign({ at: [x, y, z], worn: worn * 1.3, bev: 0.022, step: [3, 0.9, 0.5][b.detail] }, o)); if (y > 0.05) PS.quad(b, W, D, { at: [x, y, z], rot: [90, 0, 0], mat: 'base', tint: -1.5 }); };
+    /* A course of concrete on a wall L long, stepping out round the pillars at X. It reaches `inn` behind the wall. */
+    const course = (L, X, y, h, inn, gaps, k) => {
+      for (const [a, c] of between(-L / 2, L / 2, gaps || [], 0.12)) band(c - a, h, ov + inn, (a + c) / 2, y, (ov - inn) / 2);
+      for (const x of X) band(pw + ov * 2, h + k * 2, out + ov + inn + k, x, max(0, y - k), (out + ov - inn - k) / 2);
+    };
+    const corners = (y, h, k) => { for (const sx of [1, -1]) for (const sz of [1, -1]) band(cq + ov * 2, h + k * 2, cq + ov * 2, sx * (w / 2 + out - cq / 2), max(0, y - k), sz * (d / 2 + out - cq / 2)); };
+    around(b, w, d, (side, L, s) => {
+      const long = side === 'front' || side === 'back', n = long ? nx : nz, a = L / n, X = Array.from({ length: n - 1 }, (_, i) => a * (i + 1) - L / 2), O = [], drips = [], front = side === 'front';
+      const range = i => [i ? -L / 2 + a * i + pw / 2 : -L / 2 - out + cq, i < n - 1 ? -L / 2 + a * (i + 1) - pw / 2 : L / 2 + out - cq];
+      for (let i = 0; i < n; i++) for (let f = 0; f < floors; f++) {
+        const [x0, x1] = range(i), m = (x0 + x1) / 2, room0 = x1 - x0, y = f * fh;
+        if (!f && front && i >= g0 && i < g0 + gates) { const g = min(p.gw, room0 - 0.24); O.push({ k: 'gate', i, H: [m - g / 2, m + g / 2, 0, gh] }); continue; }
+        if (!f && front && p.door && i === g0 - 1) { O.push({ k: 'door', i, H: [m - 0.52 + room0 * 0.04, m + 0.52 + room0 * 0.04, foot, foot + min(2.2, fh - 0.75)], room: x1 }); continue; }
+        if (!f && !front && !p.low) continue;
+        const kind = !f && front ? 'narrow' : p.win === 'mixed' ? (long && i % 2 ? 'narrow' : 'wide') : p.win, h = min(1.55, fh * 0.44), y0 = max(y + fh * 0.54 - h / 2, y + (f ? 0.3 : low + 0.25)), l = kind === 'wide' ? min(2.2, room0 - 0.7) : min(0.78, room0 * 0.28);
+        for (const x of kind === 'wide' ? [m] : [m - l * 0.88, m + l * 0.88]) { O.push({ k: kind, i, H: [x - l / 2, x + l / 2, y0, y0 + h] }); drips.push([x, y0 - 0.08, l + 0.16]); }
+      }
+      for (let f = 1; f < floors; f++) drips.push([0, f * fh, L * 2]);
+      const tone = grime({ x0: -L / 2, x1: L / 2, y0: 0, y1: H, s, drips }, sd, worn, { top: H }), B = { size, sd, loose: 0.7, tone };
+      for (let i = 0; i < n; i++) { const [x0, x1] = range(i); bricks(b, q, { x0, x1, y0: 0, y1: H, s, holes: O.filter(o => o.i === i).map(o => opening(o.H[0], o.H[1], o.k === 'gate' || o.k === 'door' ? -0.1 : o.H[2], o.H[3])) }, B); }
+      // pillars; those at the corners are shared with the next side
+      const pier = (x0, x1, l, r) => { b.group([0, 0, out], null, () => bricks(b, q, { x0, x1, y0: 0, y1: H, s }, B)); for (const [on, x] of [[l, x0 + 0.012], [r, x1 - 0.012]]) if (on) b.box(0.024, H, 0.024, { at: [x, H / 2, -0.012], mat: 'mortar', bev: 0 }); /* closes the inner corner behind the bricks */ const dim = x => (u, v) => times(tone(x, v), 0.9); if (r) b.group([x1, 0, 0], [0, 90, 0], () => bricks(b, q, { x0: -out, x1: 0, y0: 0, y1: H, s: s + x1 }, Object.assign({}, B, { tone: dim(x1) }))); if (l) b.group([x0, 0, 0], [0, -90, 0], () => bricks(b, q, { x0: 0, x1: out, y0: 0, y1: H, s: s + x0 }, Object.assign({}, B, { tone: dim(x0) }))); };
+      pier(-L / 2 - out, -L / 2 - out + cq, false, true); for (const x of X) pier(x - pw / 2, x + pw / 2, true, true); pier(L / 2 + out - cq, L / 2 + out, true, false);
+      course(L, X, 0, low, 0.1, O.filter(o => o.k === 'gate' || o.k === 'door').map(o => [o.H[0], o.H[1]]), 0.03); for (let f = 1; f < floors; f++) course(L, X, f * fh - 0.1, 0.2, 0.1, null, 0.03); course(L, X, H, cope, 0.38, null, 0.04);
+      if (roofY < H - 0.01) b.group([0, 0, -0.3], [0, 180, 0], () => bricks(b, q, { x0: -L / 2 + 0.3, x1: L / 2 - 0.3, y0: roofY, y1: H, s: s + 40 }, Object.assign({}, B, { tone: () => [0.85, 0.85, 0.85] })));
+      for (const o of O) {
+        const [x0, x1, y0, y1] = o.H, m = (x0 + x1) / 2, W1 = x1 - x0, H1 = y1 - y0; brickJambs(b, q, o.H, deep, B, { skip: 'b' });
+        if (o.k === 'wide' || o.k === 'narrow') { const big = o.k === 'wide'; sill(b, q, m, y0, W1, deep); fill(b, q, m, (y0 + y1) / 2, W1, H1, deep - 0.05, p.glass, { nx: big ? max(1, round(W1 / 0.72)) * 2 : 2, ny: 3, mx: big ? 2 : 0, rust, dirt: 0.3 + worn * 0.5, frame: 0.06, coarse }); }
+        if (o.k === 'door') {
+          const g = q.int(1, 9999), D = W1 - 0.14, h = H1 - 0.07, T0 = rusty(grime({ x0: -D / 2, x1: D / 2, y0: 0, y1: h, s: 3 }, g, worn * 0.7), doorRust(g, p.rust * 0.7, D, h), ratio(RUST, '#74797a')); b.box(W1 + 0.1, foot, deep + 0.35, { at: [m, foot / 2, 0.175 - deep / 2], mat: 'base', bev: 0.015 });
+          b.group([m, y0, -deep + 0.08], null, () => {
+            for (const e of [1, -1]) b.box(0.08, H1, 0.13, { at: [e * (W1 / 2 - 0.04), H1 / 2, 0.02], mat: 'frame', bev: 0.01 }); b.box(W1 - 0.16, 0.08, 0.13, { at: [0, H1 - 0.04, 0.02], mat: 'frame', bev: 0.01 }); plate(b, D, h, 'door', T0, { at: [0, 0, 0.02] }); b.box(D * 0.86, 0.24, 0.008, { at: [0, 0.18, 0.024], mat: 'metal', tint: 1, bev: 0 });
+            b.box(0.05, 0.22, 0.014, { at: [D / 2 - 0.1, h * 0.47, 0.028], mat: 'metal', bev: 0.003 }); b.box(0.14, 0.028, 0.03, { at: [D / 2 - 0.14, h * 0.49, 0.066], mat: 'metal', bev: 0.006 }); b.box(0.022, 0.022, 0.05, { at: [D / 2 - 0.085, h * 0.49, 0.045], mat: 'metal', bev: 0 }); for (const v of [0.12, 0.5, 0.88]) b.cyl(0.016, 0.12, 6, { at: [-D / 2, h * v, 0.045], mat: 'metal', bev: 0 });
+          });
+          if (o.room - x1 > 0.6) b.group([(x1 + min(o.room, x1 + 1.3)) / 2, 1.95, 0.012], [0, 0, q.sym(1.2)], () => notice(b, q, min(0.5, o.room - x1 - 0.2), 0.34, 'sign'));
+        }
+        if (o.k === 'gate') {
+          const Y = max(0.09, gh * p.lift), W2 = W1 - 0.08, g = q.int(1, 9999), T0 = rusty(grime({ x0: -W2 / 2, x1: W2 / 2, y0: 0, y1: gh, s: o.i * 7 }, g, worn * 1.1), doorRust(g, p.rust * 0.9, W2, gh), ratio(RUST, '#91887a')), shift = p.lift > 0.02 ? Y : 0;
+          for (const e of [1, -1]) b.box(0.09, gh, 0.12, { at: [m + e * (W1 / 2 - 0.045), gh / 2, -deep + 0.05], mat: 'gate', tint: -0.6, bev: 0.01 }); b.box(W1 - 0.18, 0.2, 0.15, { at: [m, gh - 0.1, -deep + 0.06], mat: 'gate', tint: -0.4, bev: 0.015 });
+          if (gh - 0.2 - Y > 0.1) b.group([m, 0, -deep], [0, 0, 90], () => sheets(b, q, { x0: Y, x1: gh - 0.15, y0: -W2 / 2, y1: W2 / 2 }, { kind: 'wave', pitch: 0.12, deep: 0.028, slot: 'gate', step: 0.6, wide: 9, tone: (u, v) => T0(-v, u - shift) }));
+          b.box(W2, 0.13, 0.06, { at: [m, Y - 0.02, -deep + 0.015], mat: 'gate', tint: -0.6, bev: 0.012 }); b.box(0.2, 0.035, 0.05, { at: [m, Y + 0.16, -deep + 0.055], mat: 'metal', bev: 0.01 }); b.box(W1, 0.03, 0.3, { at: [m, 0.015, -0.02], mat: 'base', bev: 0 });
+          if (p.lift > 0.02) { PS.quad(b, W2, 0.06, { at: [m, Y, -deep - 0.04], mat: 'dark' }); const [r0, r1] = range(o.i); room(b, r0, r1, 0.03, fh - 0.2, -d + 0.4, -deep - 0.03, { wall: 'inside', floor: 'inside', dark: 0.18, step: 2 }); }
+        }
+      }
+      if (front && gates && p.awn) { // sheets on a light frame, one length per bay
+        const y1 = fh - 0.16, D = p.ad, drop = D * 0.34, z0 = 0.02, sl = drop / D; for (let i = g0; i < g0 + gates; i++) {
+          const x0 = -L / 2 + a * i - (i === g0 ? pw / 2 + 0.05 : 0), x1 = -L / 2 + a * (i + 1) + (i === g0 + gates - 1 ? pw / 2 + 0.05 : 0), e = q.range(0, 0.07) * (0.3 + b.wonk), D1 = D + e, g = q.int(1, 9999);
+          slope(b, y1 - drop - sl * e, D1, D1 - z0, sl * (D1 - z0), S1 => { b.box(x1 - x0 - 0.012, S1 - 0.03, 0.016, { at: [(x0 + x1) / 2, S1 / 2, 0.004], mat: 'sheet', tint: -1.6, bev: 0 }); b.group([0, 0, 0.012], null, () => sheets(b, q, { x0, x1, y0: 0, y1: S1 }, { kind: 'wave', pitch: 0.16, deep: 0.035, slot: 'sheet', step: 0.5, edges: true, wide: 0.95, tone: rusty((u, v) => { const n0 = fbm(u * 0.7, v * 0.5, 0.4, sd + 61, 3), r = smooth(0, 0.8, noise(u * 3.1, v * 0.35, 0.4, sd + 62)), k = 1 + n0 * 0.16 - r * 0.34 * worn; return [k, k * 0.99, k * (1 - 0.06 * worn)]; }, rusting(g, p.rust, 1.1, 0.6), rust) })); });
+        }
+        const A = -L / 2 + a * g0, Z = -L / 2 + a * (g0 + gates), at = z => y1 - drop * z / D - 0.05; for (const z of [D * 0.5, D - 0.08]) b.box(Z - A + pw * 0.8, 0.06, 0.05, { at: [(A + Z) / 2, at(z), z], mat: 'metal', bev: 0 });
+        for (let i = 0; i <= gates; i++) { const x = A + a * i, k = i === 0 && g0 === 0 ? 0.35 : i === gates && g0 + gates === nx ? -0.35 : 0; for (const e of [1, -1]) if (!(k && e * k < 0)) { const X1 = x + (k || e * 0.2); b.sweep([[X1, at(out) - 0.05, out - 0.02], [X1, at(D - 0.08) - 0.05, D - 0.08]], 0.028, 4, { mat: 'metal', up: [1, 0, 0] }); b.sweep([[X1, at(out) - 0.75, out - 0.02], [X1, at(D * 0.62) - 0.05, D * 0.62]], 0.024, 4, { mat: 'metal', up: [1, 0, 0] }); } }
+      }
+      if (side === 'back' && p.pipes) for (const i of nx > 3 ? [1, nx - 2] : [0]) downpipe(b, range(i)[1] - 0.16, H - 0.02, 0.1, 0, 'frame');
+    });
+    corners(0, low, 0.03); for (let f = 1; f < floors; f++) corners(f * fh - 0.1, 0.2, 0.03); corners(H, cope, 0.06);
+    // flat roof of felt
+    b.group([0, roofY, 0], null, () => {
+      const X = w / 2 - 0.28, Z = d / 2 - 0.28, n = new Net(), cols = max(1, round(X * 2 / 2.1)), c = X * 2 / cols, step = max([2, 0.8, 0.5][b.detail], Math.sqrt(4 * X * Z / 700)), J = [];
+      for (let i = 0; i < cols; i++) { const x = -X + c * i; let z = -Z; const z1 = q.range(2.4, 5); for (let j = 0; z < Z - 0.01; j++) { let e = z + (j ? 5 : z1); if (Z - e < 0.8) e = Z; const t = q.range(0.93, 1.07); PS.place.skin(n, { at: (u, v, y) => [u, y, -v] }, lines(x, x + c, step), lines(-e, -z, step), [], 'roof', { k: (u, v) => { const g = fbm(u * 0.35, v * 0.35, 0.5, sd + 71, 3), edge = smooth(0.9, 0, min(X - abs(u), Z - abs(v))), k = t * (1 + g * 0.2 * worn * 2) * (1 - edge * 0.3 * worn); return [k, k, k * (1 - 0.03 * worn)]; } }); if (e < Z) J.push([x + c / 2, e, c, 0.035]); z = e; } if (i) J.push([x, 0, 0.035, Z * 2]); }
+      n.out(b, 'roof', { smooth: 40 }); for (const [x, z, a, e] of J) PS.quad(b, a, e, { at: [x, 0.006, z], rot: [-90, 0, 0], mat: 'roof', shade: () => 0.68 });
+      const I = w - 1.3, K = d - 1.3, uw = min(2.7, I * 0.45), ud = min(1.9, K * 0.7), space = p.unit ? uw + 0.9 : 0, sw = 1.7, m = min(p.sky, floor((I - space) / (sw + 0.45))), cell = (I - space) / m; for (let i = 0; i < m; i++) b.group([-I / 2 + cell * (i + 0.5), 0, 0], [0, 90, 0], () => skylight(b, q, max(1.4, K * 0.8), sw, 0.62));
+      if (p.unit) b.group([I / 2 - space / 2 + 0.1, 0, -max(0, K / 2 - ud / 2 - 0.4) * 0.6], null, () => roofUnit(b, q, uw, 1.35, ud, worn));
+    });
+    b.foot = [0, 0];
   }
 });
 })();
