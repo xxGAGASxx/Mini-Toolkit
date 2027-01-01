@@ -25,6 +25,7 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/props-railway.js` | The railway: rails, sleepers and gravel laid along straight or curved lines, a switch and a crossing |
 | `js/facade-kit.js` | Pieces of weathered buildings: walls with real openings in brick, plaster or corrugated sheet, sheet roofs, worn concrete, windows, boards, doors, dirt and rust (`PS.facade`) |
 | `js/props-panelfence.js` | The concrete panel fence: precast panels in heavy blocks, laid from node to node, with barbed wire |
+| `js/props-rockwall.js` | The rock wall: weathered layers, stacked stones or a dark cliff, unrolled flat and then bent round the outline of the wall |
 | `js/props-workshops.js` | The weathered buildings: garage row, loading shed, boarded-up building, workshop garage, corner workshop, factory hall and brick depot |
 | `js/vehicle-kit.js` | Pieces the Vehicles props are built from: body shell with wheel arches, windows and lettering that follow the body, wheels, lamps, truck frame (`PS.vehicle`) |
 | `js/export-glb.js` | glTF 2.0 binary writer |
@@ -88,6 +89,11 @@ to a grid.
 The concrete panel fence is laid from node to node, so its corners, arcs and rings are made of flat panels; an arc of 360° with four
 panels is a square yard. Pieces join end to end when their panel, block and wire settings agree: set Ends to "One open, to join" for
 each piece but the last. The base pivot is the middle of the line of the panels; the arms with the wire lean out over it.
+
+Rock walls are rough all round, or cut flat at the ends that join (Ends). Pieces join when their type, height, thickness, stone size,
+relief, wider base, uneven top, cracks, dust and detail agree; the seed and the layout may differ. The stones along a joint are the
+same in every variation, so a stone that lies across it goes on in the next piece. Large stone walls get larger stones to keep the
+face count down, so join stone pieces of similar length there. The base pivot is the middle of the center line.
 
 Railway pieces join end to end when their gauge, rails, sleepers and bed agree. The far end of a switch fits a straight piece with
 two tracks and the same track spacing. The base pivot is the middle of the main track. A switch or crossing that is too short for

@@ -728,10 +728,10 @@ function compile(model, opt) {
   model.nodes.forEach((n, i) => {
     let faces = n.faces.map(conv);
     faces.forEach(f => use(f.s));
-    if (i === 0) { body.faces.push(...faces); return; }
+    if (i === 0) { for (const f of faces) body.faces.push(f); return; } // one by one: a large model has more faces than a call takes arguments
     if (opt.split) { const k = { name: n.name, at: n.at, rot: n.rot, faces, kids: [] }; made.set(n, k); (n.up ? made.get(n.up) : body).kids.push(k); return; }
     const m = n.m || xform(n.at, n.rot), r = m.map((x, j) => j % 4 === 3 ? 0 : x);
-    body.faces.push(...faces.map(f => ({ p: f.p.map(p => apply(m, p)), n: f.n.map(p => apply(r, p)), c: f.c, s: f.s, g: f.g })));
+    for (const f of faces) body.faces.push({ p: f.p.map(p => apply(m, p)), n: f.n.map(p => apply(r, p)), c: f.c, s: f.s, g: f.g });
   });
   // Bake the pivot shift into the vertices so the root node stays at the origin.
   if (off.some(x => abs(x) > 1e-9)) {
