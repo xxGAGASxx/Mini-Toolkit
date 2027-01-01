@@ -22,6 +22,7 @@ It works straight from disk. To host it, copy the folder to any static server.
 | `js/props-locations.js` | Places to walk through: the tunnel, whose bricks, plaster, plates and ribs are laid out flat and then put on its curved wall. It shares these pieces with the sewer (`PS.place`) |
 | `js/props-sewer.js` | The sewer: straight pieces, bends and junction chambers with a channel and walkways |
 | `js/props-stairs.js` | The stairs and the catwalk platform, which share their steps and railings |
+| `js/props-cage.js` | The metal cage: a welded frame with bars or wire, as a holding cell, storage cage, animal cage or roll cage, and a round hanging cage |
 | `js/props-railway.js` | The railway: rails, sleepers and gravel laid along straight or curved lines, a switch and a crossing |
 | `js/facade-kit.js` | Pieces of weathered buildings: walls with real openings in brick, plaster or corrugated sheet, sheet roofs, worn concrete, windows, boards, doors, dirt and rust (`PS.facade`) |
 | `js/props-panelfence.js` | The concrete panel fence: precast panels in heavy blocks, laid from node to node, with barbed wire |
@@ -98,6 +99,10 @@ face count down, so join stone pieces of similar length there. The base pivot is
 
 The types of the wooden column are starting points: bands, collar, clamps, braces and a second beam can be switched on or off for each.
 The base pivot of the corner type is the middle of its post; that of the others is the middle of the prop.
+
+The types of the metal cage are starting points too: walls, front, roof, floor and base of the four square types can be mixed freely. An opening
+that nearly reaches a post or the top rail goes all the way, and very close bars or wires on a large cage are moved apart to keep the face
+count down. Doors can be exported as separate objects with their pivot on the hinge. The base pivot is the middle of the cage, also when a door stands open.
 
 Railway pieces join end to end when their gauge, rails, sleepers and bed agree. The far end of a switch fits a straight piece with
 two tracks and the same track spacing. The base pivot is the middle of the main track. A switch or crossing that is too short for
