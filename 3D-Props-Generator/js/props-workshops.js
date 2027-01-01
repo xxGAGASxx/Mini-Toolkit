@@ -1,4 +1,4 @@
-/* Weathered buildings: garage row, loading shed, boarded-up building, workshop garage, corner workshop, factory hall, brick depot.
+/* Weathered buildings: garage row, loading shed, boarded-up building, workshop garage, corner workshop, factory hall, brick depot, block workshop.
  * Built from facade-kit.js (PS.facade). Unlike the buildings in props-buildings.js their doors and windows lie in real openings,
  * and gates that swing open have a room behind them. Front faces +z. */
 (function () {
@@ -357,6 +357,91 @@ prop({
       const I = w - 1.3, K = d - 1.3, uw = min(2.7, I * 0.45), ud = min(1.9, K * 0.7), space = p.unit ? uw + 0.9 : 0, sw = 1.7, m = min(p.sky, floor((I - space) / (sw + 0.45))), cell = (I - space) / m; for (let i = 0; i < m; i++) b.group([-I / 2 + cell * (i + 0.5), 0, 0], [0, 90, 0], () => skylight(b, q, max(1.4, K * 0.8), sw, 0.62));
       if (p.unit) b.group([I / 2 - space / 2 + 0.1, 0, -max(0, K / 2 - ud / 2 - 0.4) * 0.6], null, () => roofUnit(b, q, uw, 1.35, ud, worn));
     });
+    b.foot = [0, 0];
+  }
+});
+/* ---------- block workshop ---------- */
+/* Flat steel door with its foot at the origin. */
+const steelDoor = (b, q, w, h, worn, rust) => {
+  const g = q.int(1, 9999), D = w - 0.12, H = h - 0.06, tone = rusty(grime({ x0: -D / 2, x1: D / 2, y0: 0, y1: H, s: g % 50 }, g, worn * 0.8), doorRust(g, rust * 0.7, D, H), ratio(RUST, '#66666a'));
+  for (const e of [1, -1]) b.box(0.07, h, 0.12, { at: [e * (w / 2 - 0.035), h / 2, 0.02], mat: 'frame', bev: 0.01 }); b.box(w - 0.14, 0.07, 0.12, { at: [0, h - 0.035, 0.02], mat: 'frame', bev: 0.01 }); plate(b, D, H, 'door', tone, { at: [0, 0, 0.02] });
+  b.box(D * 0.9, 0.2, 0.008, { at: [0, 0.14, 0.024], mat: 'metal', tint: 0.6, bev: 0 }); b.box(0.05, 0.2, 0.014, { at: [D / 2 - 0.09, H * 0.47, 0.028], mat: 'metal', bev: 0.003 }); b.box(0.13, 0.028, 0.03, { at: [D / 2 - 0.12, H * 0.49, 0.062], mat: 'metal', bev: 0.006 }); for (const v of [0.12, 0.5, 0.88]) b.cyl(0.016, 0.12, 6, { at: [-D / 2, H * v, 0.045], mat: 'metal', bev: 0 });
+};
+/* Leaf of a framed wooden gate from its hinge at the origin towards s, with `cols` panels side by side in two rows. Old paint has come off. */
+const framedLeaf = (b, q, s, w, h, cols, worn) => b.group([s * w / 2, 0, 0], null, () => {
+  const g = q.int(1, 9999), W = w - 0.014, f = 0.12, bare = ratio('#6d5b45', '#9db5a4'), a = (W - f) / cols, mid = h * 0.5, rows = [[f * 0.5, mid], [mid, h - f * 0.5]];
+  const tone = flake => (u, v) => { const n = fbm(u * 1.8, v * 0.9, 0.4, g, 3), m = smooth(1.02 - worn * 1.1, 1.08 - worn * 1.1, n + noise(u * 13, v * 3.6, 1.5, g + 1) * 0.5 + smooth(0.5, 0, v) * 0.45 + flake), d = smooth(0.7, 0, v) * worn * 0.4 + 0.12 * worn * noise(u * 6, v * 0.8, 2.5, g + 2), k = 1 + n * 0.08 - d; return F.blend([k, k, k], times(bare, k), m); };
+  const bar1 = (x, y, A, B, z) => b.box(A, B, 0.045, { at: [x, y, z], mat: 'gate', tint: q.sym(0.5), bev: 0.008, shade: v => tone(-0.25)(x + v[0], y + v[1]) });
+  b.box(W, h - 0.02, 0.03, { at: [0, h / 2, -0.035], mat: 'gate', bev: 0 });
+  for (let i = 0; i < cols; i++) rows.forEach(([y0, y1], r) => { const x = -W / 2 + f / 2 + a * (i + 0.5), slot = r && cols > 1 ? 'panel' : 'gate'; plate(b, a - f + 0.02, y1 - y0 - f + 0.02, slot, tone(r ? 0.05 : 0.12), { at: [x, y0 + f / 2 - 0.01, -0.018], step: [0.5, 0.075, 0.05][b.detail] }); if (b.detail) for (let j = 1, n = max(2, round((a - f) / 0.24)); j < n; j++) PS.quad(b, 0.012, y1 - y0 - f, { at: [x + (a - f) * (j / n - 0.5), (y0 + y1) / 2, -0.015], mat: 'dark' }); });
+  for (let i = 0; i <= cols; i++) bar1(-W / 2 + f / 2 + a * i, h / 2, f, h - 0.02, 0); for (let i = 0; i < cols; i++) for (const y of [f / 2 + 0.01, mid, h - f / 2 - 0.01]) bar1(-W / 2 + f / 2 + a * (i + 0.5), y, a - f, f, -0.002);
+  for (const v of [0.1, 0.5, 0.9]) { b.box(min(0.5, w * 0.45), 0.05, 0.012, { at: [-s * (W / 2 - min(0.25, w * 0.22)), h * v, 0.028], mat: 'metal', bev: 0.003 }); b.cyl(0.022, 0.13, b.detail ? 7 : 5, { at: [-s * w / 2, h * v, 0.02], mat: 'metal', bev: 0 }); } b.box(0.035, 0.22, 0.03, { at: [s * (W / 2 - f / 2), h * 0.44, 0.04], mat: 'metal', bev: 0.008 });
+});
+/* Mushroom cap of a vent on a roof. */
+const ventCap = (b, q) => { const n = b.seg(12, 7), k = q.range(0.72, 0.88); b.lathe([[0.2, 0], [0.19, 0.03], [0.1, 0.07], [0.09, 0.34]], n, { mat: 'vent', caps: false, smooth: 35, scale: k }); b.lathe([[0.1, 0.34], [0.17, 0.35], [0.175, 0.45], [0.15, 0.5], [0.05, 0.53], [0, 0.53]], n, { mat: 'vent', tint: 0.5, smooth: 40, scale: k }); if (b.detail) b.lathe([[0.13, 0.27], [0.13, 0.3]], n, { mat: 'metal', caps: false, scale: k }); };
+prop({
+  id: 'blockworkshop', name: 'Block workshop', cat: 'Buildings', style: LOOK,
+  params: [R('w', 'Length', 6, 30, 0.2, 14.4, 'm'), R('d', 'Depth', 5, 18, 0.2, 9.4, 'm'), R('h', 'Wall height', 3, 7, 0.1, 4.2, 'm'), R('ph', 'Roof edge height', 0.2, 1.4, 0.05, 0.55, 'm'), R('rise', 'Roof slope', 0, 1, 0.05, 0.15, 'm'), R('n', 'Bays, long side', 2, 14, 1, 7), S('glass', 'Windows', GLASS, 'whole'), T('rear', 'Windows on the other sides', true), T('side', 'Door, long side', true),
+    R('gw', 'Gate width', 2, 5, 0.1, 3.2, 'm'), R('gh', 'Gate height', 2.2, 5, 0.1, 3.1, 'm'), T('top', 'Window over the gate', true), OPEN(0), T('end', 'Door and window, gate side', true), T('guard', 'Corner guard', true), T('pipes', 'Rain pipes', true), T('cables', 'Cables', true), T('box', 'Meter box', true), T('stack', 'Chimney', true), R('vents', 'Roof vents', 0, 8, 1, 3), BRICK(0.6), RUSTY(0.35), WORN(0.5)],
+  colors: colors('brick brick2 mortar base roof wood woodDark sheet trim door frame steel glass metal dark inside', { brick: ['Blocks', '#cfb474', 0.93], brick2: ['Second blocks', '#c0a361', 0.93], mortar: ['Mortar', '#978462', 1], base: ['Sills and corner guard', '#8d8a82', 0.95], cope: ['Roof edge', '#a4a497', 0.95], roof: ['Roof felt', '#4c4d4d', 0.95], felt: ['Inside of the roof edge', '#3b3c3c', 0.95], trim: ['Gutter and pipes', '#77858b', 0.6, 0.3], gate: ['Gate', '#9db5a4', 0.8], panel: ['Gate panels', '#a5a180', 0.85], door: ['Doors', '#66666a', 0.6, 0.15], frame: ['Door frames', '#57585c', 0.6, 0.15], steel: ['Window frames', '#566069', 0.55, 0.3], glass: ['Window glass', '#3b424d', 0.2, 0.2], vent: ['Roof vents', '#85888a', 0.65, 0.15], panelbox: ['Meter box', '#7f938e', 0.6, 0.2], red: ['Red line', '#9c4a3b', 0.8] }),
+  make(b, p) {
+    const { w, d, h, ph, rise } = p, q = b.fork(1), sd = q.int(1, 9999), top = h + rise + ph, t = 0.3, deep = 0.24, worn = p.worn, size = F.brickSize(b, p.size, 2 * (w + d) * (h + 0.3) * 0.92), rust = ratio(RUST, C.sheet[1]), stain = ratio('#93774c', '#cfb474');
+    const wy0 = min(1.25, h * 0.31), wy1 = min(h - 0.55, wy0 + 2.05), dh = min(2.1, h - 0.5), dw = 1.02, n = min(p.n, max(2, floor(w / 1.5))), bay = w / n, ww = min(1.02, bay - 0.5), door = p.side ? floor(n / 2) : -1, bays = i => w * ((i + 0.5) / n - 0.5);
+    const gh = min(p.gh, h - 0.45), gw = min(p.gw, d - 1.5), gx0 = -d / 2 + min(0.85, (d - gw) / 2), gx1 = gx0 + gw, gm = (gx0 + gx1) / 2, tr = p.top && gh > 2.75 ? min(0.85, gh - 2.1) : 0, leafH = gh - (tr ? tr + 0.1 : 0) - 0.05, left = d / 2 - gx1, dx = d / 2 - 0.5 - dw / 2, eDoor = p.end && left > dw + 1, eWin = eDoor && left > dw + 2.1, ex = (gx1 + dx - dw / 2) / 2;
+    around(b, w, d, (side, L, s) => {
+      const front = side === 'front', gateSide = side === 'right', W = { x0: -L / 2, x1: L / 2, y0: 0, y1: top, s, holes: [], drips: [] }, O = [], win = (x, l, y0, y1, k) => { O.push({ k: k || 'win', H: [x - l / 2, x + l / 2, y0, y1] }); W.drips.push([x, y0 - 0.07, l + 0.14]); };
+      if (front) { W.holes.push(opening(-L / 2 + t, L / 2 - t, h, top + 0.1)); for (let i = 0; i < n; i++) if (i === door) O.push({ k: 'door', H: [bays(i) - dw / 2, bays(i) + dw / 2, 0, dh] }); else win(bays(i), ww, wy0, wy1); }
+      else if (gateSide) { O.push({ k: 'gate', H: [gx0, gx1, 0, gh] }); if (eDoor) O.push({ k: 'door', H: [dx - dw / 2, dx + dw / 2, 0, dh + 0.1] }); if (eWin) win(ex, 0.8, 0.95, min(2.35, h - 0.5), 'bars'); }
+      else if (p.rear) { const m = side === 'back' ? n : max(1, round(L / 3.4)); for (let i = 0; i < m; i++) win(L * ((i + 0.5) / m - 0.5), ww, wy0, wy1); }
+      for (const o of O) W.holes.push(opening(o.H[0], o.H[1], o.H[2] ? o.H[2] : -0.1, o.H[3]));
+      const g0 = grime(W, sd, worn, { top: front ? h : top }), tone = (u, v) => { const m = smooth(0.35, 0.95, fbm((u + s) * 0.55, v * 0.6, 0.7, sd + 41, 3) + smooth(1.6, 0, v) * 0.22) * worn; return F.blend(g0(u, v), times(stain, g0(u, v)), min(1, m)); }, B = { size, sd, loose: 0.6, tone }; bricks(b, q, W, B);
+      for (const o of O) {
+        const [a, c, e, f] = o.H, m = (a + c) / 2, l = c - a; brickJambs(b, q, o.H, deep, B, { skip: 'b' });
+        if (o.k === 'win' || o.k === 'bars') {
+          sill(b, q, m, e, l, deep); fill(b, q, m, (e + f) / 2, l, f - e, deep - 0.05, o.k === 'bars' ? 'whole' : p.glass, { nx: o.k === 'bars' ? 2 : 3, ny: o.k === 'bars' ? 3 : 4, my: o.k === 'bars' ? 0 : 2, rust, dirt: 0.3 + worn * 0.6, frame: 0.06, coarse: clamp(Math.sqrt(n / 7), 1, 1.7) });
+          if (o.k === 'bars') { const k = max(3, round(l / 0.14)); for (let i = 1; i < k; i++) b.cyl(0.011, f - e, b.detail ? 5 : 4, { at: [a + l * i / k, (e + f) / 2, -0.07], mat: 'metal', bev: 0 }); for (const v of [0.2, 0.8]) b.box(l, 0.03, 0.014, { at: [m, lerp(e, f, v), -0.07], mat: 'metal', bev: 0 }); }
+        }
+        if (o.k === 'door') { b.group([m, 0.03, -deep + 0.05], null, () => steelDoor(b, q, l, f - 0.03, worn, p.rust)); b.box(l, 0.03, deep + 0.12, { at: [m, 0.015, 0.06 - deep / 2], mat: 'base', bev: 0.008 }); }
+        if (o.k === 'gate') {
+          for (const e1 of [1, -1]) b.box(0.07, f, 0.12, { at: [m + e1 * (l / 2 - 0.03), f / 2, -deep + 0.06], mat: 'gate', tint: -0.7, bev: 0.01 }); b.box(l, 0.05, 0.12, { at: [m, f - 0.02, -deep + 0.06], mat: 'gate', tint: -0.7, bev: 0.008 });
+          if (tr) { b.box(l - 0.08, 0.1, 0.13, { at: [m, f - tr - 0.05, -deep + 0.065], mat: 'gate', tint: -0.4, bev: 0.012 }); b.group([m, f - tr / 2 - 0.02, -deep + 0.03], null, () => steelWindow(b, q, l - 0.1, tr - 0.04, { nx: max(3, round(l / 0.4)), ny: 2, dirt: 0.4 + worn * 0.5, broken: p.glass === 'whole' || p.glass === 'boards' ? 0 : 1, slot: 'gate', frame: 0.05 })); }
+          room(b, a - 0.45, min(L / 2 - 0.4, c + 0.5), 0.02, h - 0.15, -min(w - 0.5, 9), -deep, { wall: 'inside', floor: 'inside', dark: 0.18, step: 1.6 }); b.box(l, 0.03, 0.42, { at: [m, 0.015, -0.08], mat: 'base', bev: 0 });
+        }
+      }
+      if (front) {
+        if (p.pipes) { const at = [...new Set([0, 3, 5].map(i => i * n / 7).map(round))].filter(i => i < n); for (const i of at) { const x = i ? -L / 2 + bay * i : -L / 2 + 0.16; downpipe(b, x, h - 0.06, 0.12, 0); b.cyl(0.066, 0.5, b.detail ? 8 : 5, { at: [x, 0.45, 0.09], mat: 'metal', bev: 0 }); } }
+        if (p.box) { const x = bays(0) + (bay > 1.6 ? 0.1 : 0.2), y = min(0.62, wy0 - 0.4); b.box(0.56, 0.36, 0.2, { at: [x, y, 0.1], mat: 'panelbox', bev: 0.015 }); b.box(0.6, 0.03, 0.25, { at: [x, y + 0.19, 0.115], mat: 'panelbox', tint: 0.6, bev: 0.006 }); b.box(0.44, 0.24, 0.016, { at: [x, y - 0.01, 0.205], mat: 'panelbox', tint: -0.5, bev: 0.005 }); b.cyl(0.03, y - 0.18, b.detail ? 7 : 4, { at: [x, (y - 0.18) / 2, 0.08], mat: 'metal', bev: 0 }); }
+      }
+      if (gateSide) {
+        if (p.guard && gx0 + d / 2 > 0.5) { const G = 1.3, l = 0.52, x = -L / 2 + l / 2 - 0.03; b.box(l, G, 0.05, { at: [x, G / 2, 0.022], mat: 'base', tint: 0.6, bev: 0.012 }); b.box(0.05, G, 0.2, { at: [-L / 2 - 0.022, G / 2, -0.06], mat: 'base', tint: 0.2, bev: 0.012 }); PS.quad(b, l - 0.16, G - 0.13, { at: [x, (G - 0.13) / 2, 0.049], mat: 'brick', shade: () => 0.85 }); for (const e of [1, -1]) PS.quad(b, 0.028, G - 0.13, { at: [x + e * (l / 2 - 0.08), (G - 0.13) / 2, 0.051], mat: 'red' }); PS.quad(b, l - 0.13, 0.028, { at: [x, G - 0.13, 0.051], mat: 'red' }); }
+        if (eDoor) { const y = min(h - 0.35, 3.3); b.box(0.22, 0.34, 0.12, { at: [ex + 0.1, y, 0.06], mat: 'trim', bev: 0.014 }); for (let i = 0; i < 4; i++) PS.quad(b, 0.16, 0.02, { at: [ex + 0.1, y - 0.1 + i * 0.065, 0.1215], mat: 'dark' }); b.box(0.26, 0.03, 0.17, { at: [ex + 0.1, y + 0.185, 0.08], mat: 'trim', tint: -0.5, bev: 0.005 }); }
+        if (p.cables) { const sag = (x0, y0, x1, y1, k) => { const P = []; for (let i = 0; i <= 8; i++) { const v = i / 8; P.push([lerp(x0, x1, v), lerp(y0, y1, v) - k * 4 * v * (1 - v)]); } cable(b, P, 0.011); }, Y = top - 0.42; sag(-L / 2 + 0.1, Y - 0.12, L * 0.04, Y, 0.2); sag(-L / 2 + 0.1, Y - 0.2, L * 0.04, Y - 0.03, 0.06); sag(L * 0.04, Y, L / 2 - 0.15, Y + 0.08, 0.13); if (eDoor) cable(b, [[ex + 0.1, min(h - 0.35, 3.3) + 0.2], [ex + 0.1, Y - 0.05]], 0.011); }
+      }
+    });
+    // gate: a narrow leaf to walk through and a wide one
+    const X = w / 2 - deep + 0.1, W1 = gw - 0.1, w1 = W1 / 3, leaf = (name, hinge, s, l, cols) => b.moving(name, [X, 0.03, -hinge], [0, 90 - s * p.open, 0], () => framedLeaf(b, q, s, l, leafH, cols, worn)); // right of the building: local x runs to -z
+    leaf('Gate left', gm - W1 / 2, 1, w1, 1); leaf('Gate right', gm + W1 / 2, -1, W1 - w1, 2);
+
+    // roof edge on three sides, lined with felt
+    const o = 0.05, cw = t + o * 2, ch = 0.1, cope = (L, x, z, rot) => mass(b, q, L, ch, cw, { at: [x, top, z], rot: [0, rot, 0], slot: 'cope', worn: worn * 1.3, bev: 0.02 });
+    cope(d + o * 2, w / 2 - t / 2, 0, 90); cope(d + o * 2, -w / 2 + t / 2, 0, 90); cope(w - t * 2 - o * 2 + 0.02, 0, -d / 2 + t / 2, 0);
+    const joints = (L, fn) => { const m = max(1, round(L / 1.3)); for (let i = 1; i < m; i++) fn(L * (i / m - 0.5) + q.sym(0.06)); }; for (const e of [1, -1]) joints(d, z => PS.quad(b, cw - 0.04, 0.016, { at: [e * (w / 2 - t / 2), top + ch + 0.002, z], rot: [-90, 0, 0], mat: 'felt' })); joints(w - 1, x => PS.quad(b, 0.016, cw - 0.04, { at: [x, top + ch + 0.002, -d / 2 + t / 2], rot: [-90, 0, 0], mat: 'felt' }));
+    const lining = (L, x, z, rot, k) => b.group([x, h - 0.03, z], [0, rot, 0], () => plate(b, L, top - h + 0.04, 'felt', (u, v) => { const r = smooth(-0.1, 0.7, noise(u * 4.2, v * 0.4, k, sd + 61)), g = 1 + fbm(u * 0.8, v, k, sd + 62, 2) * 0.2 + r * 0.45 * worn; return [g, g, g * 0.98]; }, { step: [1.2, 0.26, 0.16][b.detail] }));
+    lining(d - t, w / 2 - t, t / 2, -90, 1); lining(d - t, -w / 2 + t, t / 2, 90, 2); lining(w - t * 2, 0, -d / 2 + t, 0, 3);
+    const run = d - t + 0.1, rw = w - t * 2; b.group([0, 0, 0], null, () => slope(b, h + 0.01, d / 2 + 0.1, run, rise, L => {
+      b.box(rw, L, 0.05, { at: [0, L / 2, -0.022], mat: 'roof', tint: -1, bev: 0 });
+      const N = new Net(), cols = max(3, round(rw / max(0.66, Math.sqrt(rw * L / [60, 330, 900][b.detail]) * 0.5))), c = rw / cols, dust = (u, v) => { const g = fbm(u * 0.34, v * 0.3, 0.5, sd + 71, 3), f = noise(u * 5, v * 1.2, 0.5, sd + 72), m = smooth(0.15, 0.95, g + f * 0.25) * worn; return 1 + g * 0.12 + f * 0.05 + m * 1.1; };
+      for (let i = 0; i < cols; i++) { const x0 = -rw / 2 + c * i, x1 = x0 + c; let y = -q.range(0, 3); while (y < L) { const l = q.range(2.6, 5.5), a = max(0, y), z = min(L, y + l); y += l; if (z - a < 0.04) continue; const tt = q.range(0.84, 1.14), m = max(1, round((z - a) / [3, 0.8, 0.45][b.detail])), T1 = 0.022, T0 = 0.006, at = (u, v, D) => { const k = dust(u, v) * tt; return pt(u, v, D, [k, k * 0.985, k * 0.965]); };
+        for (let j = 0; j < m; j++) { const v0 = lerp(a, z, j / m) + (j || a === 0 ? 0 : 0.014), v1 = lerp(a, z, (j + 1) / m), up = F.FLAT; N.face(up, [at(x0, v0, T0), at(x1, v0, T1), at(x1, v1, T1), at(x0, v1, T0)], 'roof'); N.face({ at: (v, D) => [x1, v, D] }, [[v0, 0], [v1, 0], [v1, T1], [v0, T1]].map(e => pt(e[0], e[1], 0, 0.55)), 'roof'); }
+      } }
+      N.out(b, 'roof', { smooth: 12 });
+      // chimney along the left edge, covered with slabs, and vent caps
+      const plumb = -atan2(rise, run) * DEG, stand = (x, v, fn) => b.group([x, v, 0.02], [90 + plumb, 0, 0], fn), cl = min(3.1, L * 0.4), cx = -rw / 2 + 0.95, cy = L * 0.34, taken = p.stack ? [[cx, cy, cl / 2 + 0.3]] : [];
+      if (p.stack) stand(cx, cy, () => { const H = 0.62, cd = 0.56; around(b, cd, cl, (sd0, l1, s1) => { const W = { x0: -l1 / 2, x1: l1 / 2, y0: -0.12, y1: H, s: s1 + 90, holes: [] }; bricks(b, q, W, { size: max(0.4, size * 0.8), sd: sd + 5, loose: 0.6, tone: grime(W, sd + 5, worn) }); }); const m = max(2, round(cl / 0.62)); for (let i = 0; i < m; i++) b.box(cd + 0.2, 0.12, cl / m + 0.03, { at: [0, H + 0.05, cl * ((i + 0.5) / m - 0.5)], rot: [q.sym(2) * b.wonk, q.sym(2) * b.wonk, q.sym(2.5) * b.wonk], mat: 'roof', tint: q.sym(1), bev: 0.022 }); });
+      const spots = [[0.165, 0.42], [0.27, 0.17], [0.51, 0.17]]; for (let i = 0, k = 0; k < p.vents && i < 60; i++) { const [u, v] = spots[i] || [q.range(0.1, 0.94), q.range(0.12, 0.88)], x = (u - 0.5) * rw, y = v * L; if (taken.some(e => hypot(e[0] - x, e[1] - y) < (e[2] || 0.3) + 0.45)) continue; taken.push([x, y]); k++; stand(x, y, () => ventCap(b, q)); }
+    }));
+    // gutter along the eaves
+    b.extrude([[0, 0], [0.13, 0], [0.17, 0.04], [0.18, 0.14], [0.155, 0.14], [0.145, 0.05], [0.025, 0.03], [0.02, 0.14], [0, 0.14]], w - 0.02, { at: [0, h - 0.12, d / 2], rot: [0, -90, 0], mat: 'trim', bev: 0 });
     b.foot = [0, 0];
   }
 });
